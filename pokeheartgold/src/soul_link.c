@@ -26,6 +26,7 @@
 #include "script_manager.h"
 #include "use_item_on_mon.h"
 #include "filesystem.h"
+#include "pm_string.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
 // script can find the block before the overworld is even loaded.
@@ -568,6 +569,27 @@ static BOOL TradeImport(SaveData *saveData, Party *party) {
     return TRUE;
 }
 
+// Dead Pokémon of the party go to the last PC box, renamed "Graveyard".
+// The party always keeps at least one Pokémon.
+static void BuryDead(SaveData *saveData, Party *party) {
+    static const u16 graveyard[] = { 0x131, 0x156, 0x145, 0x15A, 0x149, 0x15D, 0x145, 0x156, 0x148, EOS }; // "Graveyard"
+    PCStorage *storage = SaveArray_PCStorage_Get(saveData);
+    String *name = String_New(16, HEAP_ID_FIELD2);
+    CopyU16ArrayToString(name, graveyard);
+    PCStorage_SetBoxName(storage, NUM_BOXES - 1, name);
+    String_Delete(name);
+    for (int i = Party_GetCount(party) - 1; i >= 0; i--) {
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        if (Party_GetCount(party) <= 1 || GetMonData(mon, MON_DATA_IS_EGG, NULL) || !BoxMonIsDead(Mon_GetBoxMon(mon))) {
+            continue;
+        }
+        if (PCStorage_PlaceMonInBoxFirstEmptySlot(storage, NUM_BOXES - 1, Mon_GetBoxMon(mon))
+            || PCStorage_PlaceMonInFirstEmptySlotInAnyBox(storage, Mon_GetBoxMon(mon))) {
+            Party_RemoveMon(party, i);
+        }
+    }
+}
+
 static void RunCommand(FieldSystem *fieldSystem, Party *party) {
     switch (gSoulLink.command) {
     case SOULLINK_CMD_TRADE_EXPORT:
@@ -579,6 +601,10 @@ static void RunCommand(FieldSystem *fieldSystem, Party *party) {
         break;
     case SOULLINK_CMD_HEAL:
         HealParty(party);
+        break;
+    case SOULLINK_CMD_BURY:
+        BuryDead(fieldSystem->saveData, party);
+        UpdatePartySummary(party);
         break;
     case SOULLINK_CMD_GHOST:
         if (gSoulLink.ghostCount > 0 && gSoulLink.ghostCount <= PARTY_SIZE) {

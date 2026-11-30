@@ -382,7 +382,7 @@ const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, m
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
 const F_DEAD = 1, F_EGG = 2, F_BONUS = 4; // party flags
 const linkOf = (m) => (m.link !== undefined && m.link !== 0 ? m.link : m.metLoc);
-const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5, ghost: 6 };
+const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5, ghost: 6, bury: 7 };
 
 // current run (shared by both players through the cloud).
 // roms: pool entry (docs/patches/manifest.json "pool") used by each player.
@@ -844,7 +844,8 @@ class SoulLink {
       this.store.set("heals", this.heals);
     }
     this.pendingCommand = CMD[name];
-    toast(name === "heal" ? "Soin en cours…" : "Ouverture… (dès que tu es libre de bouger)");
+    toast(name === "heal" ? "Soin en cours…" : name === "bury" ? "Les morts vont au cimetière (boîte « Graveyard » du PC)…"
+      : "Ouverture… (dès que tu es libre de bouger)");
   }
 
   // -- trades between linked Pokémon (same capture area), 3 per run ---------
@@ -2002,7 +2003,7 @@ if (document.body.dataset.page === "spectate") {
     store.set("player", null);
     location.reload();
   };
-  for (const [id, cmd] of [["cmd-heal", "heal"], ["cmd-pc", "pc"], ["cmd-relearn", "relearn"]]) {
+  for (const [id, cmd] of [["cmd-heal", "heal"], ["cmd-pc", "pc"], ["cmd-relearn", "relearn"], ["cmd-bury", "bury"]]) {
     $(id).onclick = () => { if (soul) soul.command(cmd); $("panel").classList.add("hidden"); };
   }
   $("new-run").onclick = startNewRun;
