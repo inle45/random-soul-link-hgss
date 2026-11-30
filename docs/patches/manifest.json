@@ -1,5 +1,5 @@
 {
- "version": "1796076210",
+ "version": "1796079238",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,42 +8,30 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "77008e020200",
+  "version": "2daae0327800",
   "runBinId": 512
  },
  "pool": [
   {
    "id": 1,
-   "pack": "pool/run1.slpk",
+   "packs": {
+    "Inle": "pool/run1-inle.slpk",
+    "Louis": "pool/run1-louis.slpk"
+   },
    "seed": "soullink-pool-1",
    "label": "",
-   "starters": [
-    "Aron",
-    "Weedle",
-    "Elekid"
-   ]
-  },
-  {
-   "id": 2,
-   "pack": "pool/run2.slpk",
-   "seed": "soullink-pool-2",
-   "label": "",
-   "starters": [
-    "Togepi",
-    "Weedle",
-    "Cyndaquil"
-   ]
-  },
-  {
-   "id": 3,
-   "pack": "pool/run3.slpk",
-   "seed": "soullink-pool-3",
-   "label": "",
-   "starters": [
-    "Duskull",
-    "Dratini",
-    "Togepi"
-   ]
+   "starters": {
+    "Inle": [
+     "Nidoran♀",
+     "Slakoth",
+     "Abra"
+    ],
+    "Louis": [
+     "Charmander",
+     "Gastly",
+     "Porygon"
+    ]
+   }
   }
  ],
  "eventChance": {

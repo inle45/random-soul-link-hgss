@@ -30,7 +30,7 @@ const store = {
   },
 };
 // device settings
-const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameRom: true },
+const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameRom: false },
   (() => { try { return JSON.parse(localStorage.getItem("sl_settings") || "{}"); } catch (e) { return {}; } })());
 function saveSettings() { try { localStorage.setItem("sl_settings", JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 
@@ -280,7 +280,10 @@ async function patchForRun(vanillaBlob, player) {
   await progress(10, "Préparation de la run…");
   const base = await baseRom(vanillaBlob, progress);
   await progress(60, "Randomisation de la run…");
-  const pack = await (await fetch("patches/" + entry.pack + "?v=" + manifest.version)).arrayBuffer();
+  // own wild Pokémon and starters unless "same randomization" was chosen for this run
+  const owner = RUN.same === true ? manifest.players[0] : player;
+  const packPath = entry.packs ? entry.packs[owner] : entry.pack;
+  const pack = await (await fetch("patches/" + packPath + "?v=" + manifest.version)).arrayBuffer();
   const rom = new Uint8Array(base);
   applyPack(rom, pack);
   // player name / gender in files/soullink/run.bin (SoulLinkRunConfig)
@@ -475,6 +478,9 @@ class SoulLink {
   tick() {
     let dv = this.dv();
     if (!this.valid(dv)) {
+      // scanning the emulator memory is expensive: at most every 1.5 s
+      if (Date.now() - (this.lastFind || 0) < 1500) { this.updateBar(null); return; }
+      this.lastFind = Date.now();
       this.base = this.find();
       dv = this.dv();
       if (!this.valid(dv)) { this.updateBar(null); return; }
@@ -487,7 +493,12 @@ class SoulLink {
     const w32 = (o, v) => dv.setUint32(b + o, v >>> 0, true);
     const now = Date.now();
     if (r16(0x08) !== LAYOUT_VERSION) {
-      $("bar-text").textContent = "ROM Soul Link obsolète : recharge la page";
+      $("bar-text").textContent = "ROM obsolète : mise à jour…";
+      if (!this.reloading && !sessionStorage.getItem("sl_reloaded")) {
+        this.reloading = true;
+        sessionStorage.setItem("sl_reloaded", "1");
+        idbPut("base", null).catch(() => {}).finally(() => setTimeout(() => location.reload(), 1500));
+      }
       return;
     }
     w8(O.enabled, 1);
@@ -639,7 +650,8 @@ class SoulLink {
     }
     if (w !== wseq) w32(O.killWriteSeq, w);
     this.pendingKills = this.pendingKills.filter((k) => k.writeSeq === undefined || k.writeSeq >= rseq);
-    this.store.set("pendingKills", this.pendingKills);
+    const pk = JSON.stringify(this.pendingKills);
+    if (pk !== this.lastPk) { this.lastPk = pk; this.store.set("pendingKills", this.pendingKills); }
 
     if (r8(O.catchBlocked) === 3 && inBattle) unlock("dupe");
     this.ghostStep(dv, b, now, state, inBattle);
@@ -1019,7 +1031,7 @@ class SoulLink {
       + (runEffects().starterClause ? " · clause du starter" : "")
       + (this.myGhost() ? ` · 👻 fantôme de ${this.myGhost().from} : ${mapsecName(this.myGhost().mapsec)}`
         + (this.store.get("ghostDone", 0) === 1 ? " (vaincu)" : this.store.get("ghostDone", 0) ? " (perdu)" : " (rôde encore)") : "")
-      + (RUN.same !== false ? " · même ROM pour les deux" : " · ROM différentes")
+      + (RUN.same === true ? " · mêmes Pokémon sauvages" : " · Pokémon sauvages différents, mêmes dresseurs")
       + (info ? ` · graine « ${info.seed} »` : "")
       + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
     $("panel-graves").innerHTML = renderGraves(this.graves);
@@ -1652,7 +1664,7 @@ let soul = null;
 // of a whole ROM, and both players switch at once.
 function nextRun() {
   const used = Math.max(RUN.id, ...Object.values(RUN.roms || {}));
-  const same = settings.sameRom !== false;
+  const same = settings.sameRom === true;
   const event = drawEvent();
   event.rules = { starterClause: settings.starterClause !== false, healsPerBadge: settings.healsPerBadge ?? 3 };
   // each player's last team haunts the other one
@@ -1671,7 +1683,7 @@ function nextRun() {
   const picks = order.filter(fits);
   const take = picks.length ? picks : order;
   const roms = {};
-  manifest.players.forEach((p, i) => { roms[p] = (same ? take[0] : take[Math.min(i, take.length - 1)]).id; });
+  manifest.players.forEach((p) => { roms[p] = take[0].id; }); // one run, one pack per player
   return { id: RUN.id + 1, shiny: event.ids.includes("shiny"), same, roms, event };
 }
 
@@ -1680,7 +1692,7 @@ let PENDING = null; // reset waiting for the 10 s countdown
 async function startNewRun() {
   if (PENDING) return;
   const next = nextRun();
-  if (!confirm(`Lancer la run ${next.id} pour vous deux (${next.same ? "même ROM" : "ROM différentes"}) ? `
+  if (!confirm(`Lancer la run ${next.id} pour vous deux ? `
     + "La run actuelle sera terminée (elle reste dans l’historique). Vous aurez 10 secondes pour annuler.")) return;
   if (soul && !soul.graves.length) unlock("quitter");
   if (soul) soul.net.send({ t: "newRunPending", from: soul.me, info: next });
@@ -1745,7 +1757,7 @@ function startEmulator(blob, player) {
   window.EJS_player = "#game";
   window.EJS_core = CONFIG.core;
   window.EJS_pathtodata = "emulatorjs/data/";
-  window.EJS_gameUrl = new File([blob], "soullink-" + player.toLowerCase() + "-run" + RUN.id + ".nds");
+  window.EJS_gameUrl = new File([blob], "soullink-" + player.toLowerCase() + "-run" + RUN.id + "-" + manifest.base.version + ".nds");
   window.EJS_gameName = "SoulLink-" + player + "-run" + RUN.id;
   window.EJS_startOnLoaded = false;          // a tap on "Jouer" shows the touch gamepad and unlocks sound
   window.EJS_startButtonName = "Jouer";
@@ -2020,7 +2032,7 @@ if (document.body.dataset.page === "spectate") {
   $("set-zone").checked = settings.zoneRule;
   $("set-sound").checked = settings.lowHpSound;
   $("set-fs").value = settings.frameskip;
-  $("set-same").checked = settings.sameRom !== false;
+  $("set-same").checked = settings.sameRom === true;
   $("set-starter").checked = settings.starterClause !== false;
   $("set-starter").onchange = () => { settings.starterClause = $("set-starter").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-heals").value = String(settings.healsPerBadge ?? 3);
