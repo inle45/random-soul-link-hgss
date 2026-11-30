@@ -31,6 +31,9 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from movesets import MoveData, MovesetBuilder  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 GAME = REPO / "pokeheartgold"
@@ -47,8 +50,20 @@ SPECIES_H = "include/constants/species.h"
 SPECIES_NAMES = "files/msgdata/msg/msg_0237.json"
 
 CONFIG_H = "include/soullink_config.h"
+HIDDEN_ITEMS = "src/data/fieldmap/hidden_items.h"
 
-MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, CONFIG_H] + STARTER_SRC
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, CONFIG_H, HIDDEN_ITEMS] + STARTER_SRC
+
+# Hidden items: rare balls and useful stuff (no revives: dead is dead).
+HIDDEN_ITEM_POOL = [
+    ("ITEM_ULTRA_BALL", 16), ("ITEM_GREAT_BALL", 14), ("ITEM_QUICK_BALL", 10), ("ITEM_DUSK_BALL", 8),
+    ("ITEM_TIMER_BALL", 5), ("ITEM_NET_BALL", 5), ("ITEM_HEAL_BALL", 4), ("ITEM_NEST_BALL", 4),
+    ("ITEM_RARE_CANDY", 6), ("ITEM_HYPER_POTION", 8), ("ITEM_MAX_POTION", 4), ("ITEM_FULL_RESTORE", 3),
+    ("ITEM_FULL_HEAL", 4), ("ITEM_PP_UP", 3), ("ITEM_MAX_REPEL", 4), ("ITEM_NUGGET", 3),
+    ("ITEM_LEFTOVERS", 2), ("ITEM_LIFE_ORB", 2), ("ITEM_EXPERT_BELT", 2), ("ITEM_FOCUS_SASH", 2),
+    ("ITEM_CHOICE_BAND", 1), ("ITEM_CHOICE_SPECS", 1), ("ITEM_CHOICE_SCARF", 1), ("ITEM_MUSCLE_BAND", 2),
+    ("ITEM_WISE_GLASSES", 2), ("ITEM_SITRUS_BERRY", 4), ("ITEM_LUM_BERRY", 3), ("ITEM_EVIOLITE", 0),
+]
 
 VANILLA_STARTERS = ["SPECIES_CHIKORITA", "SPECIES_CYNDAQUIL", "SPECIES_TOTODILE"]
 VANILLA_STARTER_TYPES = ["Grass", "Fire", "Water"]
@@ -193,7 +208,10 @@ def area_mapper(dex, picker, args):
         if num is None:
             return const
         if num not in mapping:
-            if args.wild_similar:
+            if args.wild_legendaries:
+                choices = [n for n in LEGENDARY_DEX if n not in used] or list(LEGENDARY_DEX)
+                new = picker.rng.choice(sorted(choices))
+            elif args.wild_similar:
                 new = picker.similar(num, 0.20, exclude=used)
             else:
                 new = picker.any(exclude=used)
@@ -460,6 +478,50 @@ def fill_boss_teams(dex, picker, data, themed):
         }.get(trainer["type"], trainer["type"])
 
 
+def randomize_hidden_items(rng):
+    path = GAME / HIDDEN_ITEMS
+    text = path.read_text()
+    items_h = (GAME / "include/constants/items.h").read_text()
+    pool = [(i, w) for i, w in HIDDEN_ITEM_POOL if w and re.search(rf"#define {i}\b", items_h)]
+    names, weights = zip(*pool)
+    entries = list(re.finditer(r"\{ (ITEM_\w+),(\s*)", text))
+    master = rng.randrange(len(entries))  # exactly one Master Ball somewhere
+    out, last = [], 0
+    for k, m in enumerate(entries):
+        item = "ITEM_MASTER_BALL" if k == master else rng.choices(names, weights)[0]
+        out.append(text[last:m.start(1)])
+        out.append(item + ",")
+        out.append(" " * max(1, len(m.group(1)) + len(m.group(2)) + 1 - len(item) - 1))
+        last = m.end()
+    out.append(text[last:])
+    path.write_text("".join(out))
+
+
+def apply_movesets(dex, data):
+    """Smart movesets for every trainer; bosses also get items, IVs and better AI."""
+    personal = load_json(PERSONAL)["baseStats"]
+    builder = MovesetBuilder(dex, MoveData(GAME), personal)
+    for idx, trainer in enumerate(data["trainers"]):
+        boss = trainer["class"] in BOSS_TYPES or trainer["class"] == "TRAINERCLASS_RIVAL" or idx in EASTER_EGG_TRAINERS
+        party = trainer["party"]
+        for mon in party:
+            num = dex.num(mon["species"])
+            if num is None:
+                continue
+            mon["moves"] = builder.build(num, mon["level"], boss)
+            if boss:
+                mon["item"] = "ITEM_SITRUS_BERRY" if mon["level"] >= 20 else "ITEM_ORAN_BERRY"
+                mon["difficulty"] = max(mon.get("difficulty", 0), 200)  # ~24 IVs
+        has_items = any("item" in m for m in party)
+        if has_items:
+            for m in party:
+                m.setdefault("item", "ITEM_NONE")
+        if party:
+            trainer["type"] = "TRTYPE_MON_ITEM_MOVES" if has_items else "TRTYPE_MON_MOVES"
+        if boss:
+            trainer["ai_flags"] = max(trainer["ai_flags"], 7)
+
+
 def encode_name(name):
     """Player name in the game charset (A=0x12B, a=0x145, 0-9=0x121)."""
     codes = []
@@ -496,6 +558,9 @@ def main():
     ap.add_argument("--wild-fully-random", dest="wild_similar", action="store_false",
                     help="wild Pokémon ignore strength (default: similar base stat total)")
     ap.add_argument("--legendaries", action="store_true", help="allow legendaries in the pools")
+    ap.add_argument("--wild-legendaries", action="store_true", help="easter egg: only legendaries in the wild")
+    ap.add_argument("--no-hidden-items", action="store_true", help="keep the original hidden items")
+    ap.add_argument("--no-movesets", action="store_true", help="keep default level-up moves for trainers")
     ap.add_argument("--no-full-teams", action="store_true", help="keep the original team size of bosses")
     ap.add_argument("--no-easter-eggs", action="store_true", help="keep the original trainer names")
     ap.add_argument("--name", default="Ethan", help="player name (the intro is skipped)")
@@ -526,7 +591,7 @@ def main():
     if not args.no_wild:
         rng = random.Random(f"{args.seed}/wild")
         randomize_wild(dex, Picker(dex, rng, args.legendaries), args)
-        summary.append("wild: randomized" + (" (similar strength)" if args.wild_similar else ""))
+        summary.append("wild: " + ("legendaries only!" if args.wild_legendaries else "randomized" + (" (similar strength)" if args.wild_similar else "")))
     if not args.no_trainers:
         rng = random.Random(f"{args.seed}/trainers")
         randomize_trainers(dex, Picker(dex, rng, args.legendaries), starter_map)
@@ -543,6 +608,14 @@ def main():
         apply_easter_eggs(dex, Picker(dex, rng, args.legendaries), data)
         save_json(TRAINERS, data)
         summary.append("easter egg trainers: " + ", ".join(n for n, _ in EASTER_EGG_TRAINERS.values()))
+    if not args.no_hidden_items:
+        randomize_hidden_items(random.Random(f"{args.seed}/items"))
+        summary.append("hidden items: rare balls, held items and one Master Ball")
+    if not args.no_movesets:
+        data = load_json(TRAINERS)
+        apply_movesets(dex, data)
+        save_json(TRAINERS, data)
+        summary.append("trainer movesets: smart (bosses: TMs, setup move, berries, high IVs)")
 
     (GAME / "soullink_seed.txt").write_text("\n".join(summary) + "\n")
     print("\n".join(summary))

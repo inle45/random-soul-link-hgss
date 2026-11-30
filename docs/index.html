@@ -36,6 +36,18 @@
   #panel th { color:var(--mute); font-weight:500; }
   .dead { color:var(--dead); text-decoration:line-through; }
   .pdead td { color:var(--dead); }
+  .mon { background:var(--card); border-radius:10px; padding:8px 10px; margin:6px 0; }
+  .mon .row1 { display:flex; gap:6px; align-items:baseline; }
+  .mon.dead { opacity:.55; } .mon.dead b { text-decoration:line-through; color:var(--dead); }
+  .small { font-size:12.5px; } .hp { height:6px; background:#2a2f3a; border-radius:3px; overflow:hidden; margin:4px 0; }
+  .hp > div { height:100%; }
+  #catch-banner { position:fixed; left:8px; right:8px; bottom:12px; z-index:55; background:rgba(224,91,91,.95); color:#fff;
+    padding:8px 10px; border-radius:10px; text-align:center; font-weight:600; pointer-events:none; }
+  #end { position:fixed; inset:0; z-index:70; background:rgba(10,11,15,.96); overflow:auto; padding:24px 16px; text-align:center; }
+  #end table { margin:12px auto; border-collapse:collapse; } #end td, #end th { padding:6px 10px; border-bottom:1px solid #2a2f3a; }
+  .actions button { flex:1 1 30%; }
+  label.opt { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid #2a2f3a; }
+  select, input[type=checkbox] { font:inherit; }
   /* EmulatorJS touch gamepad: a bit smaller and see-through so the DS touch screen stays usable */
   /* Portrait: the DS screens use the top of the page, the touch controls the bottom */
   @media (orientation: portrait) {
@@ -89,19 +101,43 @@
   <div id="game"></div>
 </div>
 <div id="toasts"></div>
+<div id="catch-banner" class="hidden"></div>
+
+<div id="end" class="hidden">
+  <h1>Run terminée 💀</h1>
+  <div class="mute" id="end-reason"></div>
+  <table id="end-stats"></table>
+  <div id="end-worst" style="margin:8px 0 18px"></div>
+  <div class="row"><button id="end-new-run">Nouvelle run</button><button class="ghost" id="end-close">Fermer</button></div>
+</div>
 
 <div id="panel" class="hidden">
   <div class="row" style="justify-content:space-between;align-items:center">
     <h1 style="font-size:20px">Soul Link</h1>
     <button class="ghost" id="close-panel">Retour au jeu</button>
   </div>
+  <div class="row actions" style="margin-top:6px">
+    <button id="cmd-heal">❤️ Soigner</button><button id="cmd-pc">💻 PC</button><button id="cmd-relearn">📖 Réapprendre</button>
+  </div>
   <div id="panel-teams"></div>
   <h2>Paires (par lieu de capture)</h2>
   <table id="panel-pairs"></table>
   <h2>Cimetière</h2>
   <table id="panel-graves"></table>
+  <h2>Historique des runs</h2>
+  <table id="panel-history"></table>
   <h2>Réglages</h2>
   <div class="mute" id="panel-info" style="font-size:13px"></div>
+  <label class="opt">XP gagnée <select id="set-exp">
+    <option value="50">x0,5</option><option value="100">x1</option><option value="150">x1,5</option><option value="200">x2</option></select></label>
+  <label class="opt">Règle « 1 capture par zone » <input type="checkbox" id="set-zone"></label>
+  <label class="opt">Alarme quand un Pokémon de l’autre est dans le rouge <input type="checkbox" id="set-sound"></label>
+  <label class="opt">Fluidité (saut d’images) <select id="set-fs">
+    <option value="0">Normal</option><option value="1">Rapide (téléphone lent)</option><option value="2">Très rapide</option></select></label>
+  <div class="row" style="justify-content:flex-start;margin-top:10px">
+    <button class="ghost" id="spectate">🖥️ Vue spectateur (2e écran)</button>
+    <button class="ghost" id="new-run">🔄 Nouvelle run</button>
+  </div>
   <div class="row" style="justify-content:flex-start;margin-top:10px">
     <button class="ghost" id="reset-rom">Changer de ROM / joueur</button>
     <button class="ghost" id="logout">Se déconnecter</button>

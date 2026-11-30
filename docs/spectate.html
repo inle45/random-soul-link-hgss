@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soul Link spectateur</title>
+<style>
+  :root { --bg:#14161c; --card:#1e222b; --fg:#e8e8ec; --mute:#9aa0ad; --ok:#5bd17a; --dead:#e05b5b; --acc:#f2c14e; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui, sans-serif; }
+  main { padding:16px; max-width:1400px; margin:auto; }
+  h1 { font-size:20px; margin:0 0 12px; } h2 { font-size:17px; margin:10px 0 6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:14px; }
+  .card { background:#191c23; border-radius:12px; padding:10px 14px; }
+  .mute { color:var(--mute); } .small { font-size:12.5px; }
+  .mon { background:var(--card); border-radius:10px; padding:8px 10px; margin:6px 0; }
+  .mon .row1 { display:flex; gap:6px; align-items:baseline; }
+  .mon.dead { opacity:.55; } .mon.dead b { text-decoration:line-through; color:var(--dead); }
+  .hp { height:8px; background:#2a2f3a; border-radius:4px; overflow:hidden; margin:4px 0; } .hp > div { height:100%; }
+  table { width:100%; border-collapse:collapse; } td, th { padding:5px 6px; text-align:left; border-bottom:1px solid #2a2f3a; }
+  th { color:var(--mute); font-weight:500; } .pdead td { color:var(--dead); }
+  #toasts, .hidden { display:none; }
+</style>
+</head>
+<body data-page="spectate">
+<main>
+  <h1>Random Soul Link — en direct</h1>
+  <div class="grid" id="spec-grid"></div>
+  <div class="grid" style="margin-top:14px">
+    <div class="card"><h2>Paires</h2><table id="spec-pairs"></table></div>
+    <div class="card"><h2>Morts (depuis l’ouverture)</h2><table id="spec-graves"></table></div>
+  </div>
+</main>
+<div id="toasts"></div>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

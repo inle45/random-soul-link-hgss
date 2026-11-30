@@ -1,0 +1,108 @@
+# Outil de réglages du randomizer.
+# GitHub -> onglet "Actions" -> "Construire les runs" -> "Run workflow".
+# Remplis le formulaire, attends ~30-40 min : les nouveaux patchs arrivent sur le site.
+name: Construire les runs
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed_prefix:
+        description: "Graine (n'importe quel texte). La changer = toutes les runs changent."
+        default: "soullink"
+        required: true
+      runs:
+        description: "Runs à reconstruire (ex: 1,2). Vide = toutes."
+        default: ""
+        required: false
+      wild:
+        description: "Pokémon sauvages"
+        type: choice
+        options: [force-comparable, totalement-aleatoire]
+        default: force-comparable
+      legendaires:
+        description: "Autoriser les légendaires partout"
+        type: boolean
+        default: false
+      equipes_boss_completes:
+        description: "Boss (champions, Ligue, Rocket) avec 6 Pokémon"
+        type: boolean
+        default: true
+      sets_intelligents:
+        description: "Attaques intelligentes pour les dresseurs"
+        type: boolean
+        default: true
+      objets_caches:
+        description: "Objets cachés randomisés (balls rares, Master Ball...)"
+        type: boolean
+        default: true
+      dresseurs_easter_egg:
+        description: "Dresseurs easter egg (Mat454, Noé...)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Dépendances
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bison flex g++ gcc-arm-none-eabi binutils-arm-none-eabi ninja-build \
+            pkg-config xz-utils nasm libc6:i386 libpng-dev libpugixml-dev python3
+
+      - name: ROM d'origine (compilée depuis la décompilation, jamais publiée)
+        run: |
+          git worktree add /tmp/vanilla 4c96cca
+          cd /tmp/vanilla/pokeheartgold && make -j"$(nproc)" > /tmp/vanilla.log 2>&1 || (tail -50 /tmp/vanilla.log; exit 1)
+          sha1sum build/heartgold.us/pokeheartgold.us.nds | grep 4fcded0e2713dc03929845de631d0932ea2b5a37
+          cp build/heartgold.us/pokeheartgold.us.nds /tmp/vanilla.nds
+
+      - name: Réglages
+        env:
+          SEED: ${{ inputs.seed_prefix }}
+          WILD: ${{ inputs.wild }}
+          LEG: ${{ inputs.legendaires }}
+          BOSS: ${{ inputs.equipes_boss_completes }}
+          SETS: ${{ inputs.sets_intelligents }}
+          ITEMS: ${{ inputs.objets_caches }}
+          EGGS: ${{ inputs.dresseurs_easter_egg }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          cfg = json.load(open("soullink/runs.json"))
+          cfg["seedPrefix"] = os.environ["SEED"]
+          extra = []
+          if os.environ["WILD"] == "totalement-aleatoire": extra.append("--wild-fully-random")
+          if os.environ["LEG"] == "true": extra.append("--legendaries")
+          if os.environ["BOSS"] != "true": extra.append("--no-full-teams")
+          if os.environ["SETS"] != "true": extra.append("--no-movesets")
+          if os.environ["ITEMS"] != "true": extra.append("--no-hidden-items")
+          if os.environ["EGGS"] != "true": extra.append("--no-easter-eggs")
+          for r in cfg["runs"]:
+              base = [a for a in r["args"] if a == "--wild-legendaries"]
+              r["args"] = base + extra
+          json.dump(cfg, open("soullink/runs.json", "w"), indent=2, ensure_ascii=False)
+          print(json.dumps(cfg, indent=2, ensure_ascii=False))
+          PY
+
+      - name: Construire les ROMs et les patchs
+        run: |
+          RUNS="${{ inputs.runs }}"
+          python3 soullink/tools/build_runs.py /tmp/vanilla.nds ${RUNS:+--runs "$RUNS"}
+
+      - name: Publier
+        run: |
+          git config user.name "soullink-bot"
+          git config user.email "soullink-bot@users.noreply.github.com"
+          git add docs/patches soullink/runs.json
+          git commit -m "Runs reconstruites (graine ${{ inputs.seed_prefix }})" || exit 0
+          git push origin HEAD:${GITHUB_REF_NAME}

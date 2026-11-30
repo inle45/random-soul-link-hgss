@@ -1,9 +1,110 @@
 {
-  "version": "5",
+  "version": "1796061368",
   "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
   "romSize": 134217728,
-  "players": {
-    "Inle": { "patch": "inle.bps", "seed": "soullink-inle-1", "starters": ["Gastly", "Lotad", "Pidgey"] },
-    "Louis": { "patch": "louis.bps", "seed": "soullink-louis-1", "starters": ["Ralts", "Geodude", "Dratini"] }
+  "players": [
+    "Inle",
+    "Louis"
+  ],
+  "runs": [
+    {
+      "id": 1,
+      "label": "Run 1",
+      "players": {
+        "Inle": {
+          "patch": "run1-inle.bps",
+          "seed": "soullink-inle-1",
+          "starters": [
+            "Gastly",
+            "Lotad",
+            "Pidgey"
+          ]
+        },
+        "Louis": {
+          "patch": "run1-louis.bps",
+          "seed": "soullink-louis-1",
+          "starters": [
+            "Ralts",
+            "Geodude",
+            "Dratini"
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "label": "Run 2",
+      "players": {
+        "Inle": {
+          "patch": "run2-inle.bps",
+          "seed": "soullink-inle-2",
+          "starters": [
+            "Piplup",
+            "Aron",
+            "Mareep"
+          ]
+        },
+        "Louis": {
+          "patch": "run2-louis.bps",
+          "seed": "soullink-louis-2",
+          "starters": [
+            "Mareep",
+            "Larvitar",
+            "Zubat"
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "label": "Run 3 — Légendaires partout !",
+      "players": {
+        "Inle": {
+          "patch": "run3-inle.bps",
+          "seed": "soullink-inle-3",
+          "starters": [
+            "Magby",
+            "Dratini",
+            "Oddish"
+          ]
+        },
+        "Louis": {
+          "patch": "run3-louis.bps",
+          "seed": "soullink-louis-3",
+          "starters": [
+            "Spheal",
+            "Pidgey",
+            "Zubat"
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "label": "Run 4",
+      "players": {
+        "Inle": {
+          "patch": "run4-inle.bps",
+          "seed": "soullink-inle-4",
+          "starters": [
+            "Gible",
+            "Shinx",
+            "Igglybuff"
+          ]
+        },
+        "Louis": {
+          "patch": "run4-louis.bps",
+          "seed": "soullink-louis-4",
+          "starters": [
+            "Dratini",
+            "Lotad",
+            "Chikorita"
+          ]
+        }
+      }
+    }
+  ],
+  "eventChance": {
+    "alwaysShiny": 0.15
   }
 }

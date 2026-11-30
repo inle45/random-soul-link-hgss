@@ -1,0 +1,11 @@
+{
+  "seedPrefix": "soullink",
+  "players": ["Inle", "Louis"],
+  "runs": [
+    { "id": 1, "label": "Run 1", "args": [] },
+    { "id": 2, "label": "Run 2", "args": [] },
+    { "id": 3, "label": "Run 3 — Légendaires partout !", "args": ["--wild-legendaries"] },
+    { "id": 4, "label": "Run 4", "args": [] }
+  ],
+  "eventChance": { "alwaysShiny": 0.15 }
+}

@@ -29,6 +29,11 @@ const store = {
     try { localStorage.setItem(this.prefix + key, JSON.stringify(val)); } catch (e) { /* private mode */ }
   },
 };
+// device settings
+const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0" },
+  (() => { try { return JSON.parse(localStorage.getItem("sl_settings") || "{}"); } catch (e) { return {}; } })());
+function saveSettings() { try { localStorage.setItem("sl_settings", JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+
 // per-player run state (lets two players share one browser for testing)
 const pstore = (player) => ({
   get: (k, d) => store.get(player + "_" + k, d),
@@ -151,7 +156,7 @@ function applyBps(source, patch) {
   return out;
 }
 
-async function prepareRom(file, player, manifest) {
+async function prepareRom(file, manifest) {
   show("s-busy");
   const bar = $("progress").firstElementChild;
   const step = (pct, text) => { bar.style.width = pct + "%"; $("busy-text").textContent = text; return new Promise((r) => setTimeout(r, 30)); };
@@ -173,18 +178,27 @@ async function prepareRom(file, player, manifest) {
     throw new Error("Ce n'est pas la bonne ROM. Il faut Pokémon HeartGold version US (USA), non modifiée. " +
       "(SHA-1 trouvé : " + sha.slice(0, 12) + "…)");
   }
-  await step(50, "Téléchargement du patch Soul Link…");
-  const patch = await (await fetch("patches/" + manifest.players[player].patch + "?v=" + manifest.version)).arrayBuffer();
-  await step(75, "Application du patch…");
-  const rom = applyBps(buf, patch);
   await step(90, "Enregistrement sur le téléphone…");
-  const blob = new Blob([rom], { type: "application/octet-stream" });
-  await idbPut(romKey(player, manifest), blob);
+  const blob = new Blob([buf], { type: "application/octet-stream" });
+  await idbPut("vanilla", blob);
   await step(100, "Prêt !");
   return blob;
 }
 
-const romKey = (player, manifest) => "rom-" + player + "-" + manifest.version;
+// The vanilla ROM stays on the device; each run's patch is applied on start.
+async function patchForRun(vanillaBlob, player) {
+  const run = currentRun();
+  const info = run.players[player];
+  show("s-busy");
+  $("busy-title").textContent = run.label;
+  $("busy-text").textContent = "Préparation de la run…";
+  $("progress").firstElementChild.style.width = "50%";
+  const patch = await (await fetch("patches/" + info.patch + "?v=" + manifest.version)).arrayBuffer();
+  const rom = applyBps(await vanillaBlob.arrayBuffer(), patch);
+  $("progress").firstElementChild.style.width = "100%";
+  return new Blob([rom], { type: "application/octet-stream" });
+}
+
 
 // ---------------------------------------------------------------------------
 // Game data (names)
@@ -194,6 +208,11 @@ let GD = { species: {}, mapsecs: {}, maps: {} };
 const speciesName = (n) => GD.species[n] || ("#" + n);
 const mapsecName = (n) => GD.mapsecs[n] || ("lieu " + n);
 const mapName = (m) => (GD.maps[m] !== undefined ? mapsecName(GD.maps[m]) : "carte " + m);
+const moveName = (n) => (GD.moves && GD.moves[n]) || "—";
+const abilityName = (n) => (GD.abilities && GD.abilities[n]) || "?";
+const itemName = (n) => (n && GD.items && GD.items[n]) || "";
+const natureName = (n) => (GD.natures && GD.natures[n]) || "?";
+const fmtTime = (sec) => `${Math.floor(sec / 3600)} h ${String(Math.floor(sec / 60) % 60).padStart(2, "0")}`;
 
 // ---------------------------------------------------------------------------
 // Toasts and panel
@@ -250,12 +269,22 @@ const MAGIC0 = 0x4c554f53, MAGIC1 = 0x314b4e4c;
 const O = {
   levelCap: 0x0a, frame: 0x0c, self: 0x10, partner: 0x1c, partnerSeq: 0x28,
   deathSeq: 0x2c, deaths: 0x30, killWriteSeq: 0x70, killReadSeq: 0x74, killLocations: 0x78,
-  partyCount: 0x88, badges: 0x89, enabled: 0x8a, party: 0x8c,
+  partyCount: 0x88, badges: 0x89, enabled: 0x8a, command: 0x8b, party: 0x8c,
+  details: 0xd4, inBattle: 0x14c, catchBlocked: 0x14d, trainersBeaten: 0x14e, playSeconds: 0x150,
+  zonesUsed: 0x154, expPercent: 0x156, options: 0x157, commandDone: 0x158,
 };
+const BLOCK_SIZE = 0x15c;
+const LAYOUT_VERSION = 2;
+const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
+const CMD = { heal: 1, pc: 2, relearn: 3 };
+
+// current run (shared by both players through the cloud)
+let RUN = { id: 1, shiny: false };
+const runStore = (player) => pstore(player + "_r" + RUN.id);
 
 class SoulLink {
   constructor(me, partnerName) {
-    const store = pstore(me);
+    const store = runStore(me);
     this.store = {
       get: store.get,
       set: (k, v) => {
@@ -283,6 +312,15 @@ class SoulLink {
     this.pendingKills = store.get("pendingKills", []);       // [{loc, writeSeq?}]
     this.linkedDead = store.get("linkedDead", []);           // locations killed by the partner
     this.graves = store.get("graves", []);
+    this.partnerDetails = store.get("partnerDetails", []);
+    this.myDetails = [];
+    this.stats = {};
+    this.partnerStats = store.get("partnerStats", {});
+    this.partnerInBattle = false;
+    this.lowHpAlerted = {};
+    this.runOver = false;
+    this.allDeadSince = 0;
+    this.lastCommandDone = null;
     const T = CONFIG.transport === "local" ? LocalTransport : SupabaseTransport;
     this.net = new T(me, (m) => this.onMessage(m));
   }
@@ -313,7 +351,7 @@ class SoulLink {
   }
 
   valid(dv) {
-    return dv && this.base !== null && this.base + 0xd4 <= dv.byteLength &&
+    return dv && this.base !== null && this.base + BLOCK_SIZE <= dv.byteLength &&
       dv.getUint32(this.base, true) === MAGIC0 && dv.getUint32(this.base + 4, true) === MAGIC1;
   }
 
@@ -333,7 +371,18 @@ class SoulLink {
     const w8 = (o, v) => dv.setUint8(b + o, v), w16 = (o, v) => dv.setUint16(b + o, v & 0xffff, true);
     const w32 = (o, v) => dv.setUint32(b + o, v >>> 0, true);
     const now = Date.now();
+    if (r16(0x08) !== LAYOUT_VERSION) {
+      $("bar-text").textContent = "ROM Soul Link obsolète : recharge la page";
+      return;
+    }
     w8(O.enabled, 1);
+    // options chosen on this device
+    w8(O.expPercent, settings.expPercent);
+    w8(O.options, (settings.zoneRule ? 0 : OPT_NO_ZONE_RULE) | (RUN.shiny ? OPT_ALWAYS_SHINY : 0));
+    if (this.pendingCommand && r8(O.command) === 0) {
+      w8(O.command, this.pendingCommand);
+      this.pendingCommand = 0;
+    }
 
     // my position -> partner
     const s = O.self;
@@ -391,9 +440,41 @@ class SoulLink {
       party.push({ species: r16(q), level: r8(q + 2), flags: r8(q + 3), metLoc: r16(q + 4), hp: r16(q + 6), maxHp: r16(q + 8) });
     }
     this.myParty = party;
-    const pkey = JSON.stringify(party);
-    if (pkey !== this.lastPartySent || now - this.lastPartyTime > 20000) {
-      if (this.net.send({ t: "party", from: this.me, mons: party })) {
+    const details = [];
+    for (let i = 0; i < party.length; i++) {
+      const q = O.details + i * 20;
+      const ivs = r32(q);
+      details.push({
+        ivs: [0, 1, 2, 3, 4, 5].map((k) => (ivs >>> (5 * k)) & 31),
+        moves: [0, 1, 2, 3].map((k) => r16(q + 4 + 2 * k)),
+        item: r16(q + 12), nature: r8(q + 14), ability: r8(q + 15), status: r32(q + 16),
+      });
+    }
+    this.myDetails = details;
+    const inBattle = r8(O.inBattle) === 1;
+    this.stats = {
+      badges: r8(O.badges), cap: r16(O.levelCap), trainers: r16(O.trainersBeaten),
+      seconds: r32(O.playSeconds), zones: r16(O.zonesUsed), inBattle,
+      deaths: this.graves.filter((g) => g.player === this.me).length,
+      location: state.map ? mapName(state.map) : "",
+    };
+    this.updateCatchBanner(inBattle ? r8(O.catchBlocked) : 0);
+    const done = r8(O.commandDone);
+    if (this.lastCommandDone !== null && done !== this.lastCommandDone) toast("C’est fait ✔︎");
+    this.lastCommandDone = done;
+
+    // run lost: every Pokémon of the party is dead
+    const alive = party.filter((m) => !(m.flags & 3));
+    if (party.length && !alive.length && !this.runOver) {
+      if (!this.allDeadSince) this.allDeadSince = now;
+      if (now - this.allDeadSince > 4000) this.endRun("Toute l’équipe de " + this.me + " est morte");
+    } else {
+      this.allDeadSince = 0;
+    }
+
+    const pkey = JSON.stringify([party, details, this.stats]);
+    if (pkey !== this.lastPartySent || now - this.lastPartyTime > (inBattle ? 1500 : 20000)) {
+      if (this.net.send({ t: "party", from: this.me, mons: party, details, stats: this.stats })) {
         this.lastPartySent = pkey;
         this.lastPartyTime = now;
       }
@@ -434,7 +515,18 @@ class SoulLink {
       this.partner = m;
     } else if (m.t === "party") {
       this.partnerParty = m.mons || [];
+      this.partnerDetails = m.details || [];
+      this.partnerStats = m.stats || {};
       this.store.set("partnerParty", this.partnerParty);
+      this.store.set("partnerDetails", this.partnerDetails);
+      this.store.set("partnerStats", this.partnerStats);
+      this.checkPartnerLowHp();
+      if (!$("panel").classList.contains("hidden")) this.renderPanel();
+    } else if (m.t === "runLost") {
+      if (!this.runOver) this.endRun(m.reason || (m.from + " a perdu la run"), true);
+    } else if (m.t === "newRun") {
+      toast(`${m.from} lance la run ${m.run}…`);
+      setTimeout(() => location.reload(), 1500);
     } else if (m.t === "death") {
       this.net.send({ t: "ack", from: this.me, id: m.id });
       if (this.processedDeaths.includes(m.id)) return;
@@ -455,6 +547,61 @@ class SoulLink {
     }
   }
 
+  command(name) {
+    this.pendingCommand = CMD[name];
+    toast(name === "heal" ? "Soin en cours…" : "Ouverture… (dès que tu es libre de bouger)");
+  }
+
+  updateCatchBanner(code) {
+    const el = $("catch-banner");
+    const text = code === 1 ? "Zone déjà utilisée : capture impossible"
+      : code === 2 ? "Doublon : espèce déjà capturée, la zone reste libre" : "";
+    el.textContent = text;
+    el.classList.toggle("hidden", !text);
+  }
+
+  checkPartnerLowHp() {
+    const st = this.partnerStats || {};
+    this.partnerInBattle = !!st.inBattle;
+    this.partnerParty.forEach((mon, i) => {
+      const low = st.inBattle && mon.hp > 0 && mon.maxHp && mon.hp * 4 <= mon.maxHp && !(mon.flags & 3);
+      const key = i + ":" + mon.species;
+      if (low && !this.lowHpAlerted[key]) {
+        this.lowHpAlerted[key] = true;
+        lowHpAlarm();
+        toast(`⚠️ ${speciesName(mon.species)} de ${this.partnerName} est dans le rouge (${mon.hp}/${mon.maxHp}) !`, true);
+      } else if (!low) {
+        delete this.lowHpAlerted[key];
+      }
+    });
+  }
+
+  summary() {
+    const mine = { ...this.stats, deaths: this.graves.filter((g) => g.player === this.me).length };
+    return mine;
+  }
+
+  async endRun(reason, fromPartner) {
+    this.runOver = true;
+    if (!fromPartner) this.net.send({ t: "runLost", from: this.me, reason });
+    if (window.cloud) window.cloud.report(this.summary());
+    const me = this.summary(), them = this.partnerStats || {};
+    const graves = (who) => this.graves.filter((g) => g.player === who).length;
+    const row = (label, a, b) => `<tr><td class="mute">${label}</td><td>${a ?? "—"}</td><td>${b ?? "—"}</td></tr>`;
+    $("end-reason").textContent = reason;
+    $("end-stats").innerHTML = `<tr><th></th><th>${esc(this.me)}</th><th>${esc(this.partnerName)}</th></tr>` +
+      row("Badges", me.badges, them.badges) +
+      row("Dresseurs battus", me.trainers, them.trainers) +
+      row("Pokémon morts", graves(this.me), graves(this.partnerName)) +
+      row("Zones explorées", me.zones, them.zones) +
+      row("Temps de jeu", me.seconds != null ? fmtTime(me.seconds) : null, them.seconds != null ? fmtTime(them.seconds) : null) +
+      row("Dernier lieu", esc(me.location || ""), esc(them.location || ""));
+    const worst = graves(this.me) === graves(this.partnerName) ? "égalité"
+      : (graves(this.me) > graves(this.partnerName) ? this.me : this.partnerName);
+    $("end-worst").textContent = "Le plus gros fossoyeur : " + worst;
+    $("end").classList.remove("hidden");
+  }
+
   updateBar(state) {
     const online = Date.now() - this.partnerSeen < 6000;
     $("dot").style.background = online ? "var(--ok)" : (this.net.ready ? "#555" : "var(--dead)");
@@ -468,36 +615,95 @@ class SoulLink {
   }
 
   renderPanel() {
-    const teams = [[this.me, this.myParty], [this.partnerName, this.partnerParty]];
-    $("panel-teams").innerHTML = teams.map(([name, party]) => `
-      <h2>${esc(name)}</h2>
-      <table>${party.length ? party.map((m) => `<tr class="${m.flags & 1 ? "dead" : ""}">
-        <td>${m.flags & 2 ? "Œuf" : esc(speciesName(m.species))}</td><td>N.${m.level}</td>
-        <td>${m.hp}/${m.maxHp}</td><td class="mute">${esc(mapsecName(m.metLoc))}</td></tr>`).join("")
-        : '<tr><td class="mute">Pas encore de données</td></tr>'}</table>`).join("");
-
-    const routes = {};
-    for (const [name, party] of teams) {
-      for (const m of party) if (!(m.flags & 2)) (routes[m.metLoc] ||= {})[name] = { species: m.species, dead: !!(m.flags & 1) };
-    }
-    for (const g of this.graves) ((routes[g.metLoc] ||= {})[g.player] ||= { species: g.species, dead: true });
-    const names = teams.map((t) => t[0]);
-    $("panel-pairs").innerHTML = `<tr><th>Lieu</th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr>` +
-      Object.entries(routes).map(([loc, ms]) => {
-        const dead = Object.values(ms).some((x) => x.dead);
-        return `<tr class="${dead ? "pdead" : ""}"><td>${esc(mapsecName(loc))}</td>${names.map((n) =>
-          `<td>${ms[n] ? esc(speciesName(ms[n].species)) + (ms[n].dead ? " †" : "") : "—"}</td>`).join("")}</tr>`;
-      }).join("");
-    const info = manifest && manifest.players[this.me];
-    $("panel-info").textContent = (info ? `Joueur : ${this.me} · graine « ${info.seed} » · starters : ${info.starters.join(", ")}` : "")
+    $("panel-teams").innerHTML = renderTeam(this.me, this.myParty, this.myDetails, this.stats)
+      + renderTeam(this.partnerName, this.partnerParty, this.partnerDetails, this.partnerStats);
+    $("panel-pairs").innerHTML = renderPairs([this.me, this.partnerName], [this.myParty, this.partnerParty], this.graves);
+    const run = manifest && currentRun();
+    const info = run && run.players[this.me];
+    $("panel-info").textContent = (run ? `${run.label}${RUN.shiny ? " · ✨ événement : tout shiny !" : ""}` : "")
+      + (info ? ` · graine « ${info.seed} » · starters : ${info.starters.join(", ")}` : "")
       + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
-    $("panel-graves").innerHTML = this.graves.length ? this.graves.slice().reverse().map((g) =>
-      `<tr><td>${new Date(g.time).toLocaleString()}</td><td>${esc(g.player)}</td><td>${esc(speciesName(g.species))}</td>
-       <td class="mute">${esc(mapsecName(g.metLoc))}</td></tr>`).join("")
-      : '<tr><td class="mute">Personne n’est mort. Pour l’instant.</td></tr>';
+    $("panel-graves").innerHTML = renderGraves(this.graves);
+    if (window.cloud) window.cloud.history().then((h) => { $("panel-history").innerHTML = renderHistory(h); });
   }
 }
 
+// ---------------------------------------------------------------------------
+// Rendering helpers (also used by spectate.html)
+// ---------------------------------------------------------------------------
+
+function hpBar(hp, max) {
+  const pct = max ? Math.round(100 * hp / max) : 0;
+  const color = pct > 50 ? "var(--ok)" : pct > 20 ? "var(--acc)" : "var(--dead)";
+  return `<div class="hp"><div style="width:${pct}%;background:${color}"></div></div>`;
+}
+
+function renderTeam(name, party, details, stats) {
+  stats = stats || {};
+  const head = `<h2>${esc(name)} <span class="mute" style="font-weight:400;font-size:13px">`
+    + `${stats.badges ?? 0} badge(s) · niv. max ${stats.cap ?? "?"} · ${stats.trainers ?? 0} dresseurs battus`
+    + `${stats.inBattle ? " · ⚔️ en combat" : ""}</span></h2>`;
+  if (!party || !party.length) return head + '<div class="mute">Pas encore de données</div>';
+  return head + party.map((m, i) => {
+    const d = (details || [])[i] || {};
+    const dead = m.flags & 1, egg = m.flags & 2;
+    const ivs = d.ivs ? `IV ${d.ivs.join("/")}` : "";
+    const moves = d.moves ? d.moves.filter((x) => x).map(moveName).join(" · ") : "";
+    return `<div class="mon ${dead ? "dead" : ""}">
+      <div class="row1"><b>${egg ? "Œuf" : esc(speciesName(m.species))}</b> <span class="mute">N.${m.level}</span>
+        <span class="mute" style="margin-left:auto">${esc(mapsecName(m.metLoc))}</span></div>
+      ${egg ? "" : hpBar(m.hp, m.maxHp)}
+      ${egg ? "" : `<div class="mute small">${m.hp}/${m.maxHp} PV · ${esc(natureName(d.nature))} · ${esc(abilityName(d.ability))}${d.item ? " · " + esc(itemName(d.item)) : ""}</div>
+      <div class="small">${esc(moves)}</div><div class="mute small">${ivs} (PV/Atq/Déf/Vit/AtqS/DéfS)</div>`}
+    </div>`;
+  }).join("");
+}
+
+function renderPairs(names, parties, graves) {
+  const routes = {};
+  names.forEach((name, k) => {
+    for (const m of parties[k] || []) if (!(m.flags & 2)) (routes[m.metLoc] ||= {})[name] = { species: m.species, dead: !!(m.flags & 1) };
+  });
+  for (const g of graves) ((routes[g.metLoc] ||= {})[g.player] ||= { species: g.species, dead: true });
+  return `<tr><th>Lieu</th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr>` +
+    Object.entries(routes).map(([loc, ms]) => {
+      const dead = Object.values(ms).some((x) => x.dead);
+      return `<tr class="${dead ? "pdead" : ""}"><td>${esc(mapsecName(loc))}</td>${names.map((n) =>
+        `<td>${ms[n] ? esc(speciesName(ms[n].species)) + (ms[n].dead ? " †" : "") : "—"}</td>`).join("")}</tr>`;
+    }).join("");
+}
+
+function renderGraves(graves) {
+  return graves.length ? graves.slice().reverse().map((g) =>
+    `<tr><td>${new Date(g.time).toLocaleString()}</td><td>${esc(g.player)}</td><td>${esc(speciesName(g.species))}</td>
+     <td class="mute">${esc(mapsecName(g.metLoc))}</td></tr>`).join("")
+    : '<tr><td class="mute">Personne n’est mort. Pour l’instant.</td></tr>';
+}
+
+function renderHistory(list) {
+  if (!list || !list.length) return '<tr><td class="mute">Aucune run terminée.</td></tr>';
+  return list.map((r) => {
+    const players = Object.entries(r.summary || {});
+    return `<tr><td>${new Date(r.ended_at || r.started_at || 0).toLocaleDateString()}</td><td>Run ${r.run_id}</td>
+      <td>${players.map(([n, s]) => `${esc(n)} : ${s.badges ?? 0} badges, ${s.trainers ?? 0} dresseurs, ${s.deaths ?? 0} morts`).join("<br>")}</td></tr>`;
+  }).join("");
+}
+
+// short alarm (two beeps) for the partner's low HP
+function lowHpAlarm() {
+  if (!settings.lowHpSound) return;
+  try {
+    const ctx = lowHpAlarm.ctx || (lowHpAlarm.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    for (let k = 0; k < 3; k++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "square"; o.frequency.value = 880;
+      g.gain.value = 0.06;
+      o.connect(g); g.connect(ctx.destination);
+      const t = ctx.currentTime + k * 0.25;
+      o.start(t); o.stop(t + 0.12);
+    }
+  } catch (e) { /* no audio */ }
+}
 
 // ---------------------------------------------------------------------------
 // Accounts + cloud sync (Supabase RPCs protected by the player's code)
@@ -526,7 +732,7 @@ class CloudSync {
   constructor(player, pin) {
     this.player = player;
     this.pin = pin;
-    this.store = pstore(player);
+    this.store = runStore(player);
     this.status = SB ? "connexion…" : "désactivé";
     this.cloud = null;
     this.stateDirty = false;
@@ -543,13 +749,18 @@ class CloudSync {
     if (error) throw new Error(error.message);
     return data === true;
   }
-  // Before the game starts: take the newest run state (graves, kills...).
+  // Before the game starts: which run are we on, and the newest run state.
   async pullState() {
     try {
       this.cloud = await this.rpc("sl_get");
     } catch (e) {
       this.status = "hors ligne (" + e.message + ")";
       return;
+    }
+    if (this.cloud.run_id) {
+      RUN = { id: this.cloud.run_id, shiny: !!this.cloud.shiny };
+      store.set("run", RUN);
+      this.store = runStore(this.player);
     }
     const localTime = this.store.get("stateSynced", 0);
     if (this.cloud.state && this.cloud.state_updated > localTime) {
@@ -563,7 +774,7 @@ class CloudSync {
     const path = gm.getSaveFilePath();
     const local = gm.FS.analyzePath(path).exists ? gm.FS.readFile(path) : null;
     const synced = this.store.get("saveSynced", 0);
-    if (this.cloud && this.cloud.save_b64 && this.cloud.save_updated > synced) {
+    if (this.cloud && this.cloud.save_b64 && this.cloud.save_run === RUN.id && this.cloud.save_updated > synced) {
       const bytes = b64ToU8(this.cloud.save_b64);
       const dir = path.substring(0, path.lastIndexOf("/"));
       try { gm.FS.mkdirTree ? gm.FS.mkdirTree(dir) : gm.FS.mkdir(dir); } catch (e) { /* exists */ }
@@ -581,7 +792,7 @@ class CloudSync {
   async pushSave(bytes) {
     const now = Date.now();
     try {
-      if (await this.rpc("sl_put_save", { p_save: u8ToB64(bytes), p_time: now })) {
+      if (await this.rpc("sl_put_save", { p_save: u8ToB64(bytes), p_time: now, p_run: RUN.id })) {
         this.store.set("saveSynced", now);
         this.store.set("saveHash", hashU8(bytes));
         this.status = "sauvegardé à " + new Date(now).toLocaleTimeString();
@@ -603,6 +814,15 @@ class CloudSync {
       this.status = "hors ligne (" + e.message + ")";
     }
   }
+  async report(summary) {
+    try { await this.rpc("sl_run_report", { p_run: RUN.id, p_summary: summary }); } catch (e) { console.error(e); }
+  }
+  async history() {
+    try { return await this.rpc("sl_history"); } catch (e) { return []; }
+  }
+  async newRun(runId, shiny) {
+    return this.rpc("sl_new_run", { p_run: runId, p_shiny: shiny });
+  }
   async periodic(gm) {
     if (!SB) return;
     try {
@@ -620,21 +840,45 @@ class CloudSync {
 let manifest;
 let soul = null;
 
+function currentRun() {
+  return manifest.runs.find((r) => r.id === RUN.id) || manifest.runs[0];
+}
+
+async function startNewRun() {
+  const runs = manifest.runs;
+  const idx = runs.findIndex((r) => r.id === RUN.id);
+  const next = runs[(idx + 1) % runs.length];
+  const shiny = Math.random() < ((manifest.eventChance || {}).alwaysShiny || 0);
+  if (!confirm(`Lancer « ${next.label} » pour vous deux ? La run actuelle sera terminée (elle reste dans l’historique).`)) return;
+  if (soul && !soul.runOver) await window.cloud.report(soul.summary());
+  try {
+    if (window.cloud && SB) await window.cloud.newRun(next.id, shiny);
+  } catch (e) {
+    alert("Impossible de lancer la run : " + e.message);
+    return;
+  }
+  RUN = { id: next.id, shiny };
+  store.set("run", RUN);
+  if (soul) soul.net.send({ t: "newRun", from: soul.me, run: next.label });
+  setTimeout(() => location.reload(), 800);
+}
+
 function startEmulator(blob, player) {
   show("play");
-  const others = Object.keys(manifest.players).filter((p) => p !== player);
+  const others = manifest.players.filter((p) => p !== player);
   soul = new SoulLink(player, others[0] || "Partenaire");
   window.soul = soul;
   window.EJS_player = "#game";
   window.EJS_core = CONFIG.core;
   window.EJS_pathtodata = "emulatorjs/data/";
-  window.EJS_gameUrl = new File([blob], "soullink-" + player.toLowerCase() + ".nds");
-  window.EJS_gameName = "SoulLink-" + player;
+  window.EJS_gameUrl = new File([blob], "soullink-" + player.toLowerCase() + "-run" + RUN.id + ".nds");
+  window.EJS_gameName = "SoulLink-" + player + "-run" + RUN.id;
   window.EJS_startOnLoaded = false;          // a tap on "Jouer" shows the touch gamepad and unlocks sound
   window.EJS_startButtonName = "Jouer";
   window.EJS_DEBUG_XX = true;
   window.EJS_color = "#f2c14e";
-  window.EJS_defaultOptions = { "save-save-interval": "30", "desmume_pointer_type": "touch" };
+  window.EJS_defaultOptions = { "save-save-interval": "30", "desmume_pointer_type": "touch",
+                                "desmume_frameskip": settings.frameskip };
   window.EJS_onGameStart = () => {
     const emu = window.EJS_emulator;
     soul.module = emu.gameManager.Module;
@@ -676,7 +920,7 @@ async function boot() {
   }
 
   $("who-buttons").innerHTML = "";
-  for (const name of Object.keys(manifest.players)) {
+  for (const name of manifest.players) {
     const btn = document.createElement("button");
     btn.textContent = name;
     btn.onclick = () => { store.set("player", name); boot(); };
@@ -684,7 +928,8 @@ async function boot() {
   }
 
   const player = URL_PLAYER || store.get("player", null);
-  if (!player || !manifest.players[player]) { show("s-who"); return; }
+  if (!player || !manifest.players.includes(player)) { show("s-who"); return; }
+  RUN = store.get("run", RUN);
 
   // account: player + secret code
   let pin = store.get(player + "_pin", null);
@@ -708,8 +953,16 @@ async function boot() {
   window.cloud = new CloudSync(player, pin);
   await window.cloud.pullState();
 
-  const saved = await idbGet(romKey(player, manifest));
-  if (saved) { startEmulator(saved, player); return; }
+  if (RUN.shiny) toast("✨ Événement : tous les Pokémon sauvages sont shiny dans cette run !");
+  const vanilla = await idbGet("vanilla");
+  if (vanilla) {
+    try {
+      startEmulator(await patchForRun(vanilla, player), player);
+      return;
+    } catch (e) {
+      $("err").textContent = e.message;
+    }
+  }
 
   show("s-rom");
   $("rom-pick").onclick = () => $("rom-file").click();
@@ -718,8 +971,8 @@ async function boot() {
     if (!file) return;
     $("err").textContent = "";
     try {
-      const blob = await prepareRom(file, player, manifest);
-      startEmulator(blob, player);
+      const vanillaBlob = await prepareRom(file, manifest);
+      startEmulator(await patchForRun(vanillaBlob, player), player);
     } catch (e) {
       show("s-rom");
       $("err").textContent = e.message;
@@ -727,19 +980,76 @@ async function boot() {
   };
 }
 
-$("change-who").onclick = () => { store.set("player", null); boot(); };
-$("open-panel").onclick = () => { if (soul) soul.renderPanel(); $("panel").classList.remove("hidden"); };
-$("close-panel").onclick = () => $("panel").classList.add("hidden");
-$("logout").onclick = () => {
-  const p = store.get("player", null);
-  if (p) store.set(p + "_pin", null);
-  store.set("player", null);
-  location.reload();
-};
-$("reset-rom").onclick = async () => {
-  if (!confirm("Effacer la ROM préparée et revenir à l'écran de départ ? (ta sauvegarde de jeu est conservée)")) return;
-  await idbClear();
-  store.set("player", null);
-  location.reload();
-};
-boot();
+
+// ---------------------------------------------------------------------------
+// Spectator page (spectate.html): both runs live, for a second screen
+// ---------------------------------------------------------------------------
+
+async function spectate() {
+  manifest = await (await fetch("patches/manifest.json", { cache: "no-store" })).json();
+  GD = await (await fetch("data/gamedata.json")).json();
+  const players = {};
+  const graves = [];
+  for (const name of manifest.players) players[name] = { party: [], details: [], stats: {}, state: null, seen: 0 };
+  const render = () => {
+    $("spec-grid").innerHTML = manifest.players.map((name) => {
+      const p = players[name];
+      const online = Date.now() - p.seen < 6000;
+      const where = p.state && p.state.map ? mapName(p.state.map) : "—";
+      return `<div class="card"><div class="mute">${online ? "🟢 en ligne" : "⚫ hors ligne"} · ${esc(where)}</div>`
+        + renderTeam(name, p.party, p.details, p.stats) + "</div>";
+    }).join("");
+    $("spec-pairs").innerHTML = renderPairs(manifest.players, manifest.players.map((n) => players[n].party), graves);
+    $("spec-graves").innerHTML = renderGraves(graves);
+  };
+  const T = CONFIG.transport === "local" ? LocalTransport : SupabaseTransport;
+  new T("spectator", (m) => {
+    const p = players[m.from];
+    if (!p) return;
+    p.seen = Date.now();
+    if (m.t === "state") p.state = m;
+    if (m.t === "party") { p.party = m.mons || []; p.details = m.details || []; p.stats = m.stats || {}; }
+    if (m.t === "death" && !graves.some((g) => g.id === m.id && g.player === m.from)) {
+      graves.push({ player: m.from, id: m.id, metLoc: m.metLoc, species: m.species, time: Date.now() });
+    }
+  });
+  render();
+  setInterval(render, 1000);
+}
+
+if (document.body.dataset.page === "spectate") {
+  spectate();
+} else {
+  $("change-who").onclick = () => { store.set("player", null); boot(); };
+  $("open-panel").onclick = () => { if (soul) soul.renderPanel(); $("panel").classList.remove("hidden"); };
+  $("close-panel").onclick = () => $("panel").classList.add("hidden");
+  $("logout").onclick = () => {
+    const p = store.get("player", null);
+    if (p) store.set(p + "_pin", null);
+    store.set("player", null);
+    location.reload();
+  };
+  for (const [id, cmd] of [["cmd-heal", "heal"], ["cmd-pc", "pc"], ["cmd-relearn", "relearn"]]) {
+    $(id).onclick = () => { if (soul) soul.command(cmd); $("panel").classList.add("hidden"); };
+  }
+  $("new-run").onclick = startNewRun;
+  $("end-new-run").onclick = startNewRun;
+  $("end-close").onclick = () => $("end").classList.add("hidden");
+  $("spectate").onclick = () => window.open("spectate.html", "_blank");
+  $("set-exp").value = String(settings.expPercent);
+  $("set-zone").checked = settings.zoneRule;
+  $("set-sound").checked = settings.lowHpSound;
+  $("set-fs").value = settings.frameskip;
+  $("set-exp").onchange = () => { settings.expPercent = Number($("set-exp").value); saveSaveSettings(); };
+  $("set-zone").onchange = () => { settings.zoneRule = $("set-zone").checked; saveSaveSettings(); };
+  $("set-sound").onchange = () => { settings.lowHpSound = $("set-sound").checked; saveSaveSettings(); };
+  $("set-fs").onchange = () => { settings.frameskip = $("set-fs").value; saveSaveSettings(); toast("Appliqué au prochain lancement"); };
+  function saveSaveSettings() { saveSettings(); }
+  $("reset-rom").onclick = async () => {
+    if (!confirm("Effacer la ROM préparée et revenir à l'écran de départ ? (ta sauvegarde de jeu est conservée)")) return;
+    await idbClear();
+    store.set("player", null);
+    location.reload();
+  };
+  boot();
+}

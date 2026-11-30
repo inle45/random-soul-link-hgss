@@ -45,6 +45,20 @@ paires et le cimetière.
 - Ajoute le lien à l'écran d'accueil (menu ⋮ de Chrome → « Ajouter à l'écran
   d'accueil ») pour l'ouvrir comme une appli.
 
+### Pendant la partie
+
+- **Équipes** (bouton en haut) : vos deux équipes en détail (PV, IV, nature, talent, attaques, objet), les paires par route, le cimetière, l’historique des runs et les réglages.
+- **❤️ Soigner / 💻 PC / 📖 Réapprendre** : utilisables n’importe où, dès que tu peux te déplacer.
+- **1 capture par zone** : seule la première rencontre de chaque zone peut être capturée (dès que tu as des Poké Balls). Doublon (espèce déjà capturée) : la zone reste libre, cherche autre chose. Shiny : toujours capturable. Un bandeau rouge s’affiche en combat quand la capture est impossible.
+- **Alarme** : quand un Pokémon de l’autre passe dans le rouge en combat, ça sonne chez toi.
+- **Fin de run** : quand toute l’équipe d’un joueur est morte, les deux voient le bilan (badges, dresseurs battus, morts, temps). **Nouvelle run** passe à la run suivante pour vous deux (nouvelles graines ; la run 3 n’a que des légendaires ; parfois un événement « tout shiny »).
+- **Vue spectateur** (dans Réglages) : une page à ouvrir sur un 2e écran ou un PC pour suivre les deux runs en direct.
+- **Réglages** : multiplicateur d’XP, règle de capture, alarme, saut d’images pour les téléphones lents.
+
+### Outil de réglages du randomizer
+
+Dans l’appli GitHub (ou github.com) : onglet **Actions** → **Construire les runs** → **Run workflow**. Choisis la graine et les options (sauvages totalement aléatoires, légendaires, boss à 6, attaques intelligentes, objets cachés, dresseurs easter egg) et lance. Environ 30 à 45 minutes plus tard, les nouvelles runs sont sur le site.
+
 La suite de ce README concerne la version PC (BizHawk) et le développement.
 
 ## 1. Ce qu'il faut installer (chacun de son côté)

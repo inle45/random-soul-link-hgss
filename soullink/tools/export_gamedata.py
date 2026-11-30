@@ -47,6 +47,10 @@ def main():
             map_to_mapsec[maps[m.group(1)]] = mapsecs[sec.group(1)]
 
     data = {
+        "moves": {i: n for i, n in enumerate(messages("msg_0750")) if n},
+        "abilities": {i: n for i, n in enumerate(messages("msg_0720")) if n},
+        "items": {i: n for i, n in enumerate(messages("msg_0222")) if n},
+        "natures": [n for n in messages("msg_0034")][:25],
         "species": {i: title(species_names[i]) for i in range(1, 494)},
         "mapsecs": {i: n for i, n in enumerate(mapsec_names)},
         "maps": map_to_mapsec,
