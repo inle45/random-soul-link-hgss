@@ -610,6 +610,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seed", help="any text; the same seed always gives the same game")
     ap.add_argument("--restore", action="store_true", help="put the original (non-random) data back")
+    ap.add_argument("--player-seed", help="seed of the per-player parts (wild Pokémon, starters, Safari, contest); default: --seed")
     ap.add_argument("--no-wild", action="store_true", help="keep vanilla wild Pokémon")
     ap.add_argument("--no-trainers", action="store_true", help="keep vanilla trainer teams")
     ap.add_argument("--no-starters", action="store_true", help="keep Chikorita/Cyndaquil/Totodile")
@@ -644,17 +645,18 @@ def main():
 
     dex = Dex()
     summary = [f"seed: {args.seed}"]
+    pseed = args.player_seed or args.seed
     run = {"name": args.name, "gender": 1 if args.girl else 0}
 
     starter_map = {}
     if not args.no_starters:
-        rng = random.Random(f"{args.seed}/starters")
+        rng = random.Random(f"{pseed}/starters")
         starters = randomize_starters(dex, Picker(dex, rng, args.legendaries), rng)
         starter_map = starter_line_mapping(dex, starters)
         run["starters"] = starters
         summary.append("starters: " + ", ".join(dex.names[n] for n in starters))
     if not args.no_wild:
-        rng = random.Random(f"{args.seed}/wild")
+        rng = random.Random(f"{pseed}/wild")
         randomize_wild(dex, Picker(dex, rng, args.legendaries), args)
         summary.append("wild: " + ("legendaries only!" if args.wild_legendaries else "randomized" + (" (similar strength)" if args.wild_similar else "")))
     if not args.no_trainers:
@@ -689,10 +691,10 @@ def main():
         summary.extend("  " + d for d in details)
 
     if not args.no_safari:
-        randomize_safari(dex, Picker(dex, random.Random(f"{args.seed}/safari"), args.legendaries))
+        randomize_safari(dex, Picker(dex, random.Random(f"{pseed}/safari"), args.legendaries))
         summary.append("safari zone: randomized (similar strength)")
     if not args.no_bug_contest:
-        randomize_bug_contest(dex, Picker(dex, random.Random(f"{args.seed}/contest"), args.legendaries))
+        randomize_bug_contest(dex, Picker(dex, random.Random(f"{pseed}/contest"), args.legendaries))
         summary.append("bug contest: Bug-type Pokémon randomized")
 
     write_run_bin(dex, run.get("starters"), run.get("togepi"), run.get("fossils"), run.get("hidden"),

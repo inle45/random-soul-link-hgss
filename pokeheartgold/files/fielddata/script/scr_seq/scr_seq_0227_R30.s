@@ -57,6 +57,13 @@ _0098:
 	EndMovement
 
 scr_seq_R30_002:
+	GiveItemNoCheck ITEM_APRICORN_BOX, 1
+	SetFlag FLAG_HIDE_ROUTE_30_APRICORN_MAN
+	SetFlag FLAG_GOT_APRICORN_BOX
+	SetVar VAR_SCENE_ROUTE_30_OW, 1
+	End
+
+_SL_r30_orig_002:
 	ScrCmd_609
 	LockAll
 	ScrCmd_307 17, 11, 11, 3, 77

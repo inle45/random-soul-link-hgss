@@ -49,19 +49,21 @@ def run_args(pool_cfg, k):
     return args, variant
 
 
-def build_run(pool_cfg, base, k):
+def build_run(pool_cfg, base, k, players):
+    """One pack per player: same trainers/gifts (run seed), own wild Pokémon and starters."""
     args, variant = run_args(pool_cfg, k)
-    rom = build(args)
-    pack = runpack.make(base, rom)
-    (POOL / f"run{k}.slpk").write_bytes(pack)
-    summary = (GAME / "soullink_seed.txt").read_text()
-    starters = next((l.split(":", 1)[1].strip() for l in summary.splitlines() if l.startswith("starters:")), "")
-    print(f"pool run {k}: {len(pack)} bytes", flush=True)
-    return {
-        "id": k, "pack": f"pool/run{k}.slpk", "seed": args[1],
-        "label": variant["label"] if variant else "",
-        "starters": [s.strip().capitalize() for s in starters.split(",") if s.strip()],
-    }
+    packs, starters = {}, {}
+    for who in players:
+        rom = build(args + ["--player-seed", f"{args[1]}-{who.lower()}"])
+        pack = runpack.make(base, rom)
+        name = f"pool/run{k}-{who.lower()}.slpk"
+        (PATCHES / name).write_bytes(pack)
+        packs[who] = name
+        summary = (GAME / "soullink_seed.txt").read_text()
+        line = next((l.split(":", 1)[1].strip() for l in summary.splitlines() if l.startswith("starters:")), "")
+        starters[who] = [s.strip().capitalize() for s in line.split(",") if s.strip()]
+        print(f"pool run {k} {who}: {len(pack)} bytes", flush=True)
+    return {"id": k, "packs": packs, "seed": args[1], "label": variant["label"] if variant else "", "starters": starters}
 
 
 def write_manifest(vanilla_sha, config, base_info, entries):
@@ -107,8 +109,8 @@ def main():
     # 2. existing runs still valid with this base?
     entries, obsolete = {}, []
     for e in old.get("pool", []):
-        path = PATCHES / e.get("pack", "-")
-        if path.exists() and runpack.still_valid(path.read_bytes(), base):
+        paths = [PATCHES / p for p in (e.get("packs") or {}).values()]
+        if paths and all(p.exists() and runpack.still_valid(p.read_bytes(), base) for p in paths):
             entries[e["id"]] = e
         else:
             obsolete.append(e["id"])
@@ -121,7 +123,7 @@ def main():
         start = args.start or max(list(entries) + obsolete + [0]) + 1
         todo += list(range(start, start + args.count))
     for k in todo:
-        entries[k] = build_run(pool_cfg, base, k)
+        entries[k] = build_run(pool_cfg, base, k, config["players"])
         write_manifest(vanilla_sha, config, base_info, entries)  # usable after every run
     if todo:
         run([sys.executable, REPO / "soullink/randomizer/randomize.py", "--restore"])
