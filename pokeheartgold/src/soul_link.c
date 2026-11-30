@@ -371,7 +371,7 @@ static void UpdateGhost(FieldSystem *fieldSystem, BOOL canMove) {
 
     const SoulLinkPlayerPos *partner = &gSoulLink.partner;
     LocalMapObject *ghost = MapObjectManager_GetFirstActiveObjectByID(manager, SOULLINK_GHOST_OBJ_ID);
-    BOOL show = gSoulLink.enabled
+    BOOL show = !(gSoulLink.options & SOULLINK_OPT_LITE) && gSoulLink.enabled
         && partner->visible
         && sPartnerStaleFrames < SOULLINK_STALE_FRAMES
         && partner->mapId == fieldSystem->location->mapId;
@@ -679,13 +679,14 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
     // Party summary also during battles (live HP for the partner's screen).
     Party *party = SaveArray_Party_Get(saveData);
     // lighter outside battles (menus/cutscenes must stay smooth on slow phones)
-    if ((gSoulLink.frame & (gSoulLink.inBattle ? 15 : 63)) == 0) {
+    BOOL lite = (gSoulLink.options & SOULLINK_OPT_LITE) != 0;
+    if ((gSoulLink.frame & (gSoulLink.inBattle ? 15 : (lite ? 255 : 63))) == 0) {
         UpdatePartySummary(party);
     }
-    if ((gSoulLink.frame & 511) == 0) {
+    if ((gSoulLink.frame & (lite ? 2047 : 511)) == 0) {
         UpdateStats(saveData);
     }
-    if ((gSoulLink.frame & 255) == 128 && !gSoulLink.inBattle) {
+    if ((gSoulLink.frame & (lite ? 1023 : 255)) == 128 && !gSoulLink.inBattle) {
         int n = Party_GetCount(party);
         for (int i = 0; i < PARTY_SIZE; i++) {
             if (i < n) {

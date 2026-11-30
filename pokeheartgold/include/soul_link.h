@@ -123,6 +123,7 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_OPT_ALWAYS_SHINY 2 // easter egg: every wild Pokémon is shiny
 #define SOULLINK_OPT_STARTER_CLAUSE 4 // can't pick a starter the partner already has
 #define SOULLINK_OPT_HARD_CATCH   8 // vanilla catch rates (no x1.5 boost)
+#define SOULLINK_OPT_LITE         16 // slow device mode: no partner ghost on the map, fewer updates
 
 #define SOULLINK_NOTICE_STARTER_TAKEN 1 // gSoulLink.notice: the partner already has this starter
 
