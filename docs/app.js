@@ -156,6 +156,54 @@ function applyBps(source, patch) {
   return out;
 }
 
+// CRC-32 (zlib), to check that a run pack matches the base ROM files
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8) {
+  let c = 0xffffffff;
+  for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// Run pack (soullink/tools/runpack.py): per-file BPS patches of the
+// randomized data files, applied to the base ROM's NitroFS files. A file that
+// grows is moved to the free space at the end of the cartridge.
+function applyPack(rom, pack) {
+  const p = new DataView(pack), dv = new DataView(rom.buffer);
+  if (String.fromCharCode(...new Uint8Array(pack, 0, 4)) !== "SLPK") throw new Error("run invalide");
+  const fat = dv.getUint32(0x48, true), nfiles = dv.getUint32(0x4c, true) / 8;
+  let cursor = 0;
+  for (let i = 0; i < nfiles; i++) cursor = Math.max(cursor, dv.getUint32(fat + 8 * i + 4, true));
+  cursor = (cursor + 0x1ff) & ~0x1ff;
+  const count = p.getUint32(8, true);
+  let pos = 12;
+  for (let n = 0; n < count; n++) {
+    const id = p.getUint32(pos, true), crc = p.getUint32(pos + 4, true), len = p.getUint32(pos + 8, true), size = p.getUint32(pos + 12, true);
+    const patch = pack.slice(pos + 16, pos + 16 + size);
+    pos += 16 + size;
+    const a = dv.getUint32(fat + 8 * id, true), b = dv.getUint32(fat + 8 * id + 4, true);
+    const src = rom.subarray(a, b);
+    if (src.length !== len || crc32(src) !== crc) throw new Error("Cette run n’est plus compatible avec le jeu (fichier " + id + "). Recharge la page.");
+    const tgt = applyBps(src.slice().buffer, patch);
+    let start = a;
+    if (tgt.length > b - a) {
+      start = cursor;
+      cursor = (cursor + tgt.length + 0x1ff) & ~0x1ff;
+      if (cursor > rom.length) throw new Error("plus de place dans la ROM");
+    }
+    rom.set(tgt, start);
+    dv.setUint32(fat + 8 * id, start, true);
+    dv.setUint32(fat + 8 * id + 4, start + tgt.length, true);
+  }
+}
+
 async function prepareRom(file, manifest) {
   show("s-busy");
   const bar = $("progress").firstElementChild;
@@ -232,14 +280,16 @@ async function patchForRun(vanillaBlob, player) {
   await progress(10, "Préparation de la run…");
   const base = await baseRom(vanillaBlob, progress);
   await progress(60, "Randomisation de la run…");
-  const patch = await (await fetch("patches/" + entry.patch + "?v=" + manifest.version)).arrayBuffer();
-  const rom = applyBps(base, patch);
+  const pack = await (await fetch("patches/" + entry.pack + "?v=" + manifest.version)).arrayBuffer();
+  const rom = new Uint8Array(base);
+  applyPack(rom, pack);
   // player name / gender in files/soullink/run.bin (SoulLinkRunConfig)
   const dv = new DataView(rom.buffer);
+  const runBin = dv.getUint32(dv.getUint32(0x48, true) + 8 * manifest.base.runBinId, true);
   const name = encodeName(player);
-  dv.setUint16(entry.runBin + 0x1a, 1, true);
-  for (let i = 0; i < 8; i++) dv.setUint16(entry.runBin + 0x1c + 2 * i, i < name.length ? name[i] : 0, true);
-  dv.setUint8(entry.runBin + 0x2c, 0); // boy
+  dv.setUint16(runBin + 0x1a, 1, true);
+  for (let i = 0; i < 8; i++) dv.setUint16(runBin + 0x1c + 2 * i, i < name.length ? name[i] : 0, true);
+  dv.setUint8(runBin + 0x2c, 0); // boy
   await progress(100, "C’est parti !");
   return new Blob([rom], { type: "application/octet-stream" });
 }
@@ -251,6 +301,14 @@ async function patchForRun(vanillaBlob, player) {
 let GD = { species: {}, mapsecs: {}, maps: {} };
 const speciesName = (n) => GD.species[n] || ("#" + n);
 const mapsecName = (n) => GD.mapsecs[n] || ("lieu " + n);
+// Link key (gSoulLink party/deaths): map section, or a bonus event (★)
+const BONUS_KEY = 0x8000;
+const linkName = (k) => {
+  k = Number(k);
+  if (!(k & BONUS_KEY)) return mapsecName(k);
+  const level = (k >> 8) & 0x7f;
+  return level === 0x7f ? "★ Œuf bonus" : `★ ${mapsecName(k & 0xff)} (N.${level})`;
+};
 const mapName = (m) => (GD.maps[m] !== undefined ? mapsecName(GD.maps[m]) : "carte " + m);
 const moveName = (n) => (GD.moves && GD.moves[n]) || "—";
 const abilityName = (n) => (GD.abilities && GD.abilities[n]) || "?";
@@ -318,11 +376,12 @@ const O = {
   zonesUsed: 0x154, expPercent: 0x156, options: 0x157, commandDone: 0x158,
 };
 const BLOCK_SIZE = 0x3b8;
-const LAYOUT_VERSION = 4;
+const LAYOUT_VERSION = 5;
 const CAUGHT = { mine: 0x338, partner: 0x378, size: 64 };
 const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, max: 3 };
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
 const F_DEAD = 1, F_EGG = 2, F_BONUS = 4; // party flags
+const linkOf = (m) => (m.link !== undefined && m.link !== 0 ? m.link : m.metLoc);
 const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5 };
 
 // current run (shared by both players through the cloud).
@@ -476,7 +535,7 @@ class SoulLink {
         this.graves.push({ player: this.me, ...death, time: now });
         this.store.set("graves", this.graves);
         this.store.set("sentDeaths", this.sentDeaths);
-        toast(`${speciesName(death.species)} (${mapsecName(death.metLoc)}) est mort…`, true);
+        toast(`${speciesName(death.species)} (${linkName(death.metLoc)}) est mort…`, true);
       }
     }
     // (re)send unacked deaths
@@ -489,7 +548,7 @@ class SoulLink {
     const party = [];
     for (let i = 0; i < r8(O.partyCount) && i < 6; i++) {
       const q = O.party + i * 12;
-      party.push({ species: r16(q), level: r8(q + 2), flags: r8(q + 3), metLoc: r16(q + 4), hp: r16(q + 6), maxHp: r16(q + 8) });
+      party.push({ species: r16(q), level: r8(q + 2), flags: r8(q + 3), metLoc: r16(q + 4), hp: r16(q + 6), maxHp: r16(q + 8), link: r16(q + 10) });
     }
     this.myParty = party;
     const details = [];
@@ -540,9 +599,9 @@ class SoulLink {
 
     // strict rule: a live Pokémon caught where the partner's linked one died, dies
     for (const mon of party) {
-      if (!(mon.flags & (F_DEAD | F_EGG | F_BONUS)) && this.linkedDead.includes(mon.metLoc) && !this.pendingKills.some((k) => k.loc === mon.metLoc)) {
-        this.pendingKills.push({ loc: mon.metLoc });
-        toast(`${mapsecName(mon.metLoc)} : cette route est déjà morte`, true);
+      if (!(mon.flags & (F_DEAD | F_EGG)) && this.linkedDead.includes(mon.link) && !this.pendingKills.some((k) => k.loc === mon.link)) {
+        this.pendingKills.push({ loc: mon.link });
+        toast(`${linkName(mon.link)} : ce lien est déjà mort`, true);
       }
     }
 
@@ -615,7 +674,7 @@ class SoulLink {
       this.store.set("linkedDead", this.linkedDead);
       this.pendingKills.push({ loc: m.metLoc });
       this.store.set("pendingKills", this.pendingKills);
-      toast(`Lien brisé : ${speciesName(m.species)} de ${m.from} est mort → ton Pokémon de ${mapsecName(m.metLoc)} meurt aussi`, true);
+      toast(`Lien brisé : ${speciesName(m.species)} de ${m.from} est mort → ton Pokémon de ${linkName(m.metLoc)} meurt aussi`, true);
     } else if (m.t === "ack") {
       if (this.sentDeaths[m.id]) {
         delete this.sentDeaths[m.id];
@@ -634,9 +693,9 @@ class SoulLink {
   tradeablePairs() {
     const pairs = [];
     this.myParty.forEach((mine) => {
-      if (mine.flags & (F_DEAD | F_EGG | F_BONUS)) return;
-      const theirs = this.partnerParty.find((t) => t.metLoc === mine.metLoc && !(t.flags & (F_DEAD | F_EGG | F_BONUS)));
-      if (theirs) pairs.push({ loc: mine.metLoc, mine, theirs });
+      if (mine.flags & (F_DEAD | F_EGG)) return;
+      const theirs = this.partnerParty.find((t) => linkOf(t) === linkOf(mine) && !(t.flags & (F_DEAD | F_EGG)));
+      if (theirs) pairs.push({ loc: linkOf(mine), mine, theirs });
     });
     return pairs;
   }
@@ -653,7 +712,7 @@ class SoulLink {
   }
 
   onTradeOffer(m) {
-    const linked = (x) => x.metLoc === m.loc && !(x.flags & (F_DEAD | F_EGG | F_BONUS));
+    const linked = (x) => linkOf(x) === m.loc && !(x.flags & (F_DEAD | F_EGG));
     const mine = this.myParty.find(linked);
     const theirs = this.partnerParty.find(linked);
     const used = Math.max(this.trades, m.trades || 0);
@@ -662,7 +721,7 @@ class SoulLink {
       return;
     }
     const ok = window.confirm(`${m.from} propose d’échanger son ${theirs ? speciesName(theirs.species) : "Pokémon"} contre ton `
-      + `${speciesName(mine.species)} (${mapsecName(m.loc)}).\nÉchanges utilisés : ${used}/${TRADE.max}. Accepter ?`);
+      + `${speciesName(mine.species)} (${linkName(m.loc)}).\nÉchanges utilisés : ${used}/${TRADE.max}. Accepter ?`);
     if (!ok) {
       this.net.send({ t: "tradeDecline", from: this.me, id: m.id });
       return;
@@ -681,7 +740,7 @@ class SoulLink {
     }
     if (r8(O.command) !== 0) return; // a command is still waiting for the game
     if (t.stage === "export") {
-      const slot = this.myParty.findIndex((x) => x.metLoc === t.loc && !(x.flags & (F_DEAD | F_EGG | F_BONUS)));
+      const slot = this.myParty.findIndex((x) => linkOf(x) === t.loc && !(x.flags & (F_DEAD | F_EGG)));
       if (slot < 0) {
         this.trade = null;
         return toast("Échange annulé : le Pokémon n’est plus dans l’équipe.", true);
@@ -793,7 +852,7 @@ class SoulLink {
     const pairs = this.tradeablePairs();
     $("trade-title").textContent = `Échanges (${this.trades}/${TRADE.max})`;
     $("panel-trades").innerHTML = this.trades >= TRADE.max ? '<div class="mute">Plus d’échange possible dans cette run.</div>'
-      : pairs.length ? pairs.map((p) => `<button class="ghost trade-btn" data-loc="${p.loc}">${esc(mapsecName(p.loc))} : `
+      : pairs.length ? pairs.map((p) => `<button class="ghost trade-btn" data-loc="${p.loc}">${esc(linkName(p.loc))} : `
         + `ton ${esc(speciesName(p.mine.species))} ⇄ son ${esc(speciesName(p.theirs.species))}</button>`).join("")
       : '<div class="mute">Aucune paire échangeable : il faut deux Pokémon vivants du même lieu, dans vos deux équipes.</div>';
     for (const btn of document.querySelectorAll(".trade-btn")) btn.onclick = () => this.offerTrade(Number(btn.dataset.loc));
@@ -824,7 +883,7 @@ function renderTeam(name, party, details, stats) {
     const moves = d.moves ? d.moves.filter((x) => x).map(moveName).join(" · ") : "";
     return `<div class="mon ${dead ? "dead" : ""}">
       <div class="row1"><b>${egg ? "Œuf" : esc(speciesName(m.species))}</b> <span class="mute">N.${m.level}</span>
-        <span class="mute" style="margin-left:auto">${m.flags & F_BONUS ? "★ bonus (sans lien)" : esc(mapsecName(m.metLoc))}</span></div>
+        <span class="mute" style="margin-left:auto">${esc(linkName(linkOf(m)))}</span></div>
       ${egg ? "" : hpBar(m.hp, m.maxHp)}
       ${egg ? "" : `<div class="mute small">${m.hp}/${m.maxHp} PV · ${esc(natureName(d.nature))} · ${esc(abilityName(d.ability))}${d.item ? " · " + esc(itemName(d.item)) : ""}</div>
       <div class="small">${esc(moves)}</div><div class="mute small">${ivs} (PV/Atq/Déf/Vit/AtqS/DéfS)</div>`}
@@ -835,13 +894,13 @@ function renderTeam(name, party, details, stats) {
 function renderPairs(names, parties, graves) {
   const routes = {};
   names.forEach((name, k) => {
-    for (const m of parties[k] || []) if (!(m.flags & (F_EGG | F_BONUS))) (routes[m.metLoc] ||= {})[name] = { species: m.species, dead: !!(m.flags & 1) };
+    for (const m of parties[k] || []) if (!(m.flags & F_EGG)) (routes[linkOf(m)] ||= {})[name] = { species: m.species, dead: !!(m.flags & 1) };
   });
   for (const g of graves) ((routes[g.metLoc] ||= {})[g.player] ||= { species: g.species, dead: true });
   return `<tr><th>Lieu</th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr>` +
     Object.entries(routes).map(([loc, ms]) => {
       const dead = Object.values(ms).some((x) => x.dead);
-      return `<tr class="${dead ? "pdead" : ""}"><td>${esc(mapsecName(loc))}</td>${names.map((n) =>
+      return `<tr class="${dead ? "pdead" : ""}"><td>${esc(linkName(loc))}</td>${names.map((n) =>
         `<td>${ms[n] ? esc(speciesName(ms[n].species)) + (ms[n].dead ? " †" : "") : "—"}</td>`).join("")}</tr>`;
     }).join("");
 }
@@ -849,7 +908,7 @@ function renderPairs(names, parties, graves) {
 function renderGraves(graves) {
   return graves.length ? graves.slice().reverse().map((g) =>
     `<tr><td>${new Date(g.time).toLocaleString()}</td><td>${esc(g.player)}</td><td>${esc(speciesName(g.species))}</td>
-     <td class="mute">${esc(mapsecName(g.metLoc))}</td></tr>`).join("")
+     <td class="mute">${esc(linkName(g.metLoc))}</td></tr>`).join("")
     : '<tr><td class="mute">Personne n’est mort. Pour l’instant.</td></tr>';
 }
 

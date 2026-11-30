@@ -1,5 +1,5 @@
 {
- "version": "1796070671",
+ "version": "1796071323",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,14 +8,14 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "1796070139"
+  "version": "4cfa97653d24",
+  "runBinId": 512
  },
  "pool": [
   {
    "id": 1,
-   "patch": "pool/run1.bps",
+   "pack": "pool/run1.slpk",
    "seed": "soullink-pool-1",
-   "runBin": 126651392,
    "label": "",
    "starters": [
     "Aron",
@@ -25,9 +25,8 @@
   },
   {
    "id": 2,
-   "patch": "pool/run2.bps",
+   "pack": "pool/run2.slpk",
    "seed": "soullink-pool-2",
-   "runBin": 126651392,
    "label": "",
    "starters": [
     "Togepi",
@@ -37,110 +36,13 @@
   },
   {
    "id": 3,
-   "patch": "pool/run3.bps",
+   "pack": "pool/run3.slpk",
    "seed": "soullink-pool-3",
-   "runBin": 126651392,
    "label": "",
    "starters": [
     "Duskull",
     "Dratini",
     "Togepi"
-   ]
-  },
-  {
-   "id": 4,
-   "patch": "pool/run4.bps",
-   "seed": "soullink-pool-4",
-   "runBin": 126651392,
-   "label": "",
-   "starters": [
-    "Elekid",
-    "Happiny",
-    "Budew"
-   ]
-  },
-  {
-   "id": 5,
-   "patch": "pool/run5.bps",
-   "seed": "soullink-pool-5",
-   "runBin": 126651392,
-   "label": "",
-   "starters": [
-    "Squirtle",
-    "Treecko",
-    "Bagon"
-   ]
-  },
-  {
-   "id": 6,
-   "patch": "pool/run6.bps",
-   "seed": "soullink-pool-6",
-   "runBin": 126651392,
-   "label": "",
-   "starters": [
-    "Piplup",
-    "Chikorita",
-    "Charmander"
-   ]
-  },
-  {
-   "id": 7,
-   "patch": "pool/run7.bps",
-   "seed": "soullink-pool-7",
-   "runBin": 126650880,
-   "label": "Légendaires partout !",
-   "starters": [
-    "Weedle",
-    "Hoppip",
-    "Dratini"
-   ]
-  },
-  {
-   "id": 8,
-   "patch": "pool/run8.bps",
-   "seed": "soullink-pool-8",
-   "runBin": 126651392,
-   "label": "",
-   "starters": [
-    "Geodude",
-    "Porygon",
-    "Seedot"
-   ]
-  },
-  {
-   "id": 9,
-   "patch": "pool/run9.bps",
-   "seed": "soullink-pool-9",
-   "runBin": 126651392,
-   "label": "",
-   "starters": [
-    "Pichu",
-    "Torchic",
-    "Treecko"
-   ]
-  },
-  {
-   "id": 10,
-   "patch": "pool/run10.bps",
-   "seed": "soullink-pool-10",
-   "runBin": 126650880,
-   "label": "",
-   "starters": [
-    "Swinub",
-    "Happiny",
-    "Cyndaquil"
-   ]
-  },
-  {
-   "id": 11,
-   "patch": "pool/run11.bps",
-   "seed": "soullink-pool-11",
-   "runBin": 126651392,
-   "label": "",
-   "starters": [
-    "Pichu",
-    "Trapinch",
-    "Larvitar"
    ]
   }
  ],

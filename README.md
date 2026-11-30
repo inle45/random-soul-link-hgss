@@ -75,7 +75,10 @@ paires et le cimetière.
 ### Outil de réglages du randomizer
 
 Les runs sont préparées d’avance (`soullink/tools/build_pool.py`) : une ROM de
-base (le code) + un petit patch par run (les données randomisées). Pour en
+base (le code) + un petit pack par run (seulement les fichiers de données
+randomisés, `soullink/tools/runpack.py`). Modifier le **code** du jeu ne rend
+pas les runs obsolètes : `build_pool.py <vanilla.nds> --base-only --fix` refait
+la base et ne reconstruit que les runs dont un fichier de données a changé. Pour en
 fabriquer d’autres ou changer les options, onglet **Actions** → **Construire
 les runs** → **Run workflow**.
 

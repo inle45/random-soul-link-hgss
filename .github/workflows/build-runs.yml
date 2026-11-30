@@ -99,12 +99,11 @@ jobs:
 
       - name: Construire les ROMs et les patchs
         run: |
-          if [ "${{ inputs.ajouter }}" = "true" ]; then
-            START=$(python3 -c "import json; p=json.load(open('docs/patches/manifest.json')).get('pool',[]); print(max([e['id'] for e in p] or [0]) + 1)")
-            python3 soullink/tools/build_pool.py /tmp/vanilla.nds --keep --start "$START" --count "${{ inputs.nombre }}"
-          else
-            python3 soullink/tools/build_pool.py /tmp/vanilla.nds --count "${{ inputs.nombre }}"
+          if [ "${{ inputs.ajouter }}" != "true" ]; then
+            python3 -c "import json; p='docs/patches/manifest.json'; m=json.load(open(p)); m['pool']=[]; json.dump(m, open(p, 'w'))"
+            rm -f docs/patches/pool/*
           fi
+          python3 soullink/tools/build_pool.py /tmp/vanilla.nds --fix --count "${{ inputs.nombre }}"
 
       - name: Publier
         run: |
