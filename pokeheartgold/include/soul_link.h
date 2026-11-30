@@ -16,7 +16,7 @@
 
 #define SOULLINK_MAGIC_0       0x4C554F53 // "SOUL"
 #define SOULLINK_MAGIC_1       0x314B4E4C // "LNK1"
-#define SOULLINK_LAYOUT_VER    4
+#define SOULLINK_LAYOUT_VER    5
 
 #define SOULLINK_DEATH_LOG_LEN 8
 #define SOULLINK_KILL_QUEUE    8
@@ -24,8 +24,12 @@
 // Marking used to flag a Pokémon as dead (Nuzlocke). Bit 5 = diamond.
 #define SOULLINK_DEAD_MARKING  (1 << 5)
 // Bonus Pokémon (static encounters, gifts, Eggs, Game Corner, in-game trades):
-// they don't use an area and are not linked to the partner. Bit 4 = star.
+// they don't use an area. Bit 4 = star. They are linked with the partner's
+// bonus Pokémon of the same event through a "link key":
+//   normal Pokémon: met location (map section)
+//   bonus Pokémon:  0x8000 | met level << 8 | met location (Eggs: level 0x7F, Egg location)
 #define SOULLINK_BONUS_MARKING (1 << 4)
+#define SOULLINK_BONUS_KEY     0x8000
 
 // Per-run settings written by the randomizer (files/soullink/run.bin), so a
 // new run only changes data files, never code.
@@ -76,7 +80,7 @@ typedef struct SoulLinkPlayerPos {
 } SoulLinkPlayerPos; // size 12
 
 typedef struct SoulLinkDeath {
-    u16 metLocation; // +0 (map section, used to find the linked Pokémon)
+    u16 metLocation; // +0 link key (see SOULLINK_BONUS_KEY), used to find the linked Pokémon
     u16 species;     // +2
     u32 personality; // +4
 } SoulLinkDeath; // size 8
@@ -88,7 +92,7 @@ typedef struct SoulLinkPartyMon {
     u16 metLocation; // +4
     u16 hp;          // +6
     u16 maxHp;       // +8
-    u16 unused;      // +10
+    u16 linkKey;     // +10 see SOULLINK_BONUS_KEY
 } SoulLinkPartyMon; // size 12
 
 typedef struct SoulLinkMonDetail {

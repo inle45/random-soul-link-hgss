@@ -174,6 +174,18 @@ static BOOL BoxMonIsBonus(BoxPokemon *boxMon) {
     return (GetBoxMonData(boxMon, MON_DATA_MARKINGS, NULL) & SOULLINK_BONUS_MARKING) != 0;
 }
 
+static u16 LinkKey(BoxPokemon *boxMon) {
+    u16 location = GetBoxMonData(boxMon, MON_DATA_MET_LOCATION, NULL);
+    if (!BoxMonIsBonus(boxMon)) {
+        return location;
+    }
+    u32 level = GetBoxMonData(boxMon, MON_DATA_MET_LEVEL, NULL);
+    if (level == 0) { // Egg (hatched or not): where it was received
+        return SOULLINK_BONUS_KEY | 0x7F00 | (GetBoxMonData(boxMon, MON_DATA_EGG_LOCATION, NULL) & 0xFF);
+    }
+    return SOULLINK_BONUS_KEY | ((level & 0x7F) << 8) | (location & 0xFF);
+}
+
 static BOOL BoxMonIsDead(BoxPokemon *boxMon) {
     return (GetBoxMonData(boxMon, MON_DATA_MARKINGS, NULL) & SOULLINK_DEAD_MARKING) != 0;
 }
@@ -186,7 +198,7 @@ static void BoxMonSetDead(BoxPokemon *boxMon) {
 
 static void RecordDeath(Pokemon *mon) {
     SoulLinkDeath *death = &gSoulLink.deaths[gSoulLink.deathSeq % SOULLINK_DEATH_LOG_LEN];
-    death->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
+    death->metLocation = LinkKey(Mon_GetBoxMon(mon));
     death->species = GetMonData(mon, MON_DATA_SPECIES, NULL);
     death->personality = GetMonData(mon, MON_DATA_PERSONALITY, NULL);
     gSoulLink.deathSeq++;
@@ -209,9 +221,7 @@ static void ScanPartyForDeaths(Party *party) {
             continue;
         }
         BoxMonSetDead(boxMon);
-        if (!BoxMonIsBonus(boxMon)) {
-            RecordDeath(mon);
-        }
+        RecordDeath(mon);
     }
 }
 
@@ -226,7 +236,7 @@ static void KillLinkedMons(SaveData *saveData, u16 location) {
             continue;
         }
         BoxPokemon *boxMon = Mon_GetBoxMon(mon);
-        if (BoxMonIsDead(boxMon) || BoxMonIsBonus(boxMon) || GetMonData(mon, MON_DATA_MET_LOCATION, NULL) != location) {
+        if (BoxMonIsDead(boxMon) || LinkKey(boxMon) != location) {
             continue;
         }
         u16 hp = 0;
@@ -243,7 +253,7 @@ static void KillLinkedMons(SaveData *saveData, u16 location) {
             if (GetBoxMonData(boxMon, MON_DATA_SPECIES, NULL) == SPECIES_NONE || GetBoxMonData(boxMon, MON_DATA_IS_EGG, NULL)) {
                 continue;
             }
-            if (BoxMonIsDead(boxMon) || BoxMonIsBonus(boxMon) || GetBoxMonData(boxMon, MON_DATA_MET_LOCATION, NULL) != location) {
+            if (BoxMonIsDead(boxMon) || LinkKey(boxMon) != location) {
                 continue;
             }
             BoxMonSetDead(boxMon);
@@ -274,6 +284,7 @@ static void UpdatePartySummary(Party *party) {
             out->metLocation = 0;
             out->hp = 0;
             out->maxHp = 0;
+            out->linkKey = 0;
             continue;
         }
         Pokemon *mon = Party_GetMonByIndex(party, i);
@@ -282,6 +293,7 @@ static void UpdatePartySummary(Party *party) {
         out->flags = (BoxMonIsDead(Mon_GetBoxMon(mon)) ? 1 : 0) | (GetMonData(mon, MON_DATA_IS_EGG, NULL) ? 2 : 0)
             | (BoxMonIsBonus(Mon_GetBoxMon(mon)) ? 4 : 0);
         out->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
+        out->linkKey = LinkKey(Mon_GetBoxMon(mon));
         out->hp = GetMonData(mon, MON_DATA_HP, NULL);
         out->maxHp = GetMonData(mon, MON_DATA_MAX_HP, NULL);
 
