@@ -221,19 +221,16 @@ scr_seq_T20R0101_012:
 	GetStarterChoice VAR_SPECIAL_RESULT
 	Compare VAR_SPECIAL_RESULT, 152
 	GoToIfNe _SL_rival_b
-	TrainerBattle TRAINER_RIVAL_SILVER_7, 0, 0, 0
+	TrainerBattle TRAINER_PASSERBY_BOY_2, 0, 1, 0
 	GoTo _SL_rival_done
 _SL_rival_b:
 	Compare VAR_SPECIAL_RESULT, 155
 	GoToIfNe _SL_rival_c
-	TrainerBattle TRAINER_RIVAL_SILVER_10, 0, 0, 0
+	TrainerBattle TRAINER_PASSERBY_BOY_3, 0, 1, 0
 	GoTo _SL_rival_done
 _SL_rival_c:
-	TrainerBattle TRAINER_RIVAL_SILVER, 0, 0, 0
+	TrainerBattle TRAINER_PASSERBY_BOY, 0, 1, 0
 _SL_rival_done:
-	CheckBattleWon VAR_SPECIAL_RESULT
-	Compare VAR_SPECIAL_RESULT, 0
-	GoToIfEq _SL_rival_lost
 	CallStd std_fade_end_rival_outro_music
 	HealParty
 	SetVar VAR_UNK_4075, 2

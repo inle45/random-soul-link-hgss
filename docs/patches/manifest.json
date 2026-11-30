@@ -1,5 +1,5 @@
 {
- "version": "1796083008",
+ "version": "1796083192",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,73 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "be5918d6f4c8",
+  "version": "648a66f67151",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 40,
-   "pack": "pool/run40-inle.slpk",
+   "id": 50,
+   "pack": "pool/run50-inle.slpk",
    "packs": {
-    "Inle": "pool/run40-inle.slpk",
-    "Louis": "pool/run40-louis.slpk"
+    "Inle": "pool/run50-inle.slpk",
+    "Louis": "pool/run50-louis.slpk"
    },
-   "seed": "soullink-r-40",
+   "seed": "soullink-r-50",
    "label": "",
    "starters": {
     "Inle": [
-     "Electivire",
-     "Natu",
-     "Nidoran♀"
+     "Drapion",
+     "Linoone",
+     "Lotad"
     ],
     "Louis": [
-     "Omanyte",
-     "Lumineon",
-     "Mamoswine"
-    ]
-   }
-  },
-  {
-   "id": 41,
-   "pack": "pool/run41-inle.slpk",
-   "packs": {
-    "Inle": "pool/run41-inle.slpk",
-    "Louis": "pool/run41-louis.slpk"
-   },
-   "seed": "soullink-r-41",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Numel",
-     "Gallade",
-     "Pichu"
-    ],
-    "Louis": [
-     "Pupitar",
-     "Duskull",
-     "Golbat"
-    ]
-   }
-  },
-  {
-   "id": 42,
-   "pack": "pool/run42-inle.slpk",
-   "packs": {
-    "Inle": "pool/run42-inle.slpk",
-    "Louis": "pool/run42-louis.slpk"
-   },
-   "seed": "soullink-r-42",
-   "label": "Légendaires partout !",
-   "starters": {
-    "Inle": [
-     "Rotom",
-     "Growlithe",
-     "Ralts"
-    ],
-    "Louis": [
-     "Toxicroak",
-     "Grovyle",
-     "Drowzee"
+     "Sealeo",
+     "Mime jr.",
+     "Charmeleon"
     ]
    }
   }

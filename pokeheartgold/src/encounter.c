@@ -104,7 +104,9 @@ static void Encounter_Delete(Encounter *encounter) {
 }
 
 static BOOL Encounter_GetResult(Encounter *encounter, FieldSystem *fieldSystem) {
-    SoulLink_AfterBattle(fieldSystem); // Soul Link: record deaths before a blackout heals the party
+    if (!(encounter->setup->battleType & BATTLE_TYPE_CAN_LOSE)) { // the first rival battle can be lost: no death
+        SoulLink_AfterBattle(fieldSystem); // Soul Link: record deaths before a blackout heals the party
+    }
     if (encounter->winFlag != NULL) {
         *(encounter->winFlag) = encounter->setup->winFlag;
     }
