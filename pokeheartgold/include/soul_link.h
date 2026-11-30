@@ -16,7 +16,7 @@
 
 #define SOULLINK_MAGIC_0       0x4C554F53 // "SOUL"
 #define SOULLINK_MAGIC_1       0x314B4E4C // "LNK1"
-#define SOULLINK_LAYOUT_VER    2
+#define SOULLINK_LAYOUT_VER    3
 
 #define SOULLINK_DEATH_LOG_LEN 8
 #define SOULLINK_KILL_QUEUE    8
@@ -72,6 +72,10 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CMD_HEAL    1
 #define SOULLINK_CMD_PC      2
 #define SOULLINK_CMD_RELEARN 3
+#define SOULLINK_CMD_TRADE_EXPORT 4 // copy party[tradeSlot] to tradeOut
+#define SOULLINK_CMD_TRADE_IMPORT 5 // replace party[tradeSlot] with tradeIn (becomes the player's own)
+
+#define SOULLINK_MON_SIZE 0xEC // sizeof(Pokemon)
 
 #define SOULLINK_CATCH_OK        0
 #define SOULLINK_CATCH_ZONE_USED 1 // first encounter of this area already happened
@@ -117,7 +121,13 @@ typedef struct SoulLinkShared {
     u8 options;                                    // 0x157 web -> game: SOULLINK_OPT_*
     u8 commandDone;                                // 0x158 incremented after each command
     u8 unused2[3];                                 // 0x159
-} SoulLinkShared; // size 0x15C
+    // --- layout version 3 -------------------------------------------------
+    u8 tradeSlot;                                  // 0x15C web -> game: party slot for the trade commands
+    u8 tradeResult;                                // 0x15D game -> web: 1 ok, 2 failed
+    u16 unused3;                                   // 0x15E
+    u8 tradeOut[SOULLINK_MON_SIZE];                // 0x160 game -> web: exported Pokémon
+    u8 tradeIn[SOULLINK_MON_SIZE];                 // 0x24C web -> game: Pokémon to import
+} SoulLinkShared; // size 0x338
 
 extern SoulLinkShared gSoulLink;
 

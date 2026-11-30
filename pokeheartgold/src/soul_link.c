@@ -421,8 +421,44 @@ u32 SoulLink_ApplyExpMultiplier(u32 exp) {
 // Commands from the web page and run statistics
 // ---------------------------------------------------------------------------
 
+// Trades between linked Pokémon: the web page exports ours, sends it to the
+// partner and imports theirs in the same party slot. The received Pokémon
+// becomes the player's own (OT), so it obeys and doesn't get traded exp.
+static BOOL TradeExport(Party *party) {
+    if (gSoulLink.tradeSlot >= Party_GetCount(party)) {
+        return FALSE;
+    }
+    Pokemon *mon = Party_GetMonByIndex(party, gSoulLink.tradeSlot);
+    MI_CpuCopy8(mon, gSoulLink.tradeOut, SOULLINK_MON_SIZE);
+    return TRUE;
+}
+
+static BOOL TradeImport(SaveData *saveData, Party *party) {
+    if (gSoulLink.tradeSlot >= Party_GetCount(party)) {
+        return FALSE;
+    }
+    Pokemon *mon = Party_GetMonByIndex(party, gSoulLink.tradeSlot);
+    MI_CpuCopy8(gSoulLink.tradeIn, mon, SOULLINK_MON_SIZE);
+    PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
+    u32 otId = PlayerProfile_GetTrainerID(profile);
+    u32 otGender = PlayerProfile_GetTrainerGender(profile);
+    SetMonData(mon, MON_DATA_OT_ID, &otId);
+    SetMonData(mon, MON_DATA_OT_NAME, PlayerProfile_GetNamePtr(profile));
+    SetMonData(mon, MON_DATA_OT_GENDER, &otGender);
+    Pokedex_SetMonSeenFlag(Save_Pokedex_Get(saveData), mon);
+    Pokedex_SetMonCaughtFlag(Save_Pokedex_Get(saveData), mon);
+    return TRUE;
+}
+
 static void RunCommand(FieldSystem *fieldSystem, Party *party) {
     switch (gSoulLink.command) {
+    case SOULLINK_CMD_TRADE_EXPORT:
+        gSoulLink.tradeResult = TradeExport(party) ? 1 : 2;
+        break;
+    case SOULLINK_CMD_TRADE_IMPORT:
+        gSoulLink.tradeResult = TradeImport(fieldSystem->saveData, party) ? 1 : 2;
+        UpdatePartySummary(party);
+        break;
     case SOULLINK_CMD_HEAL:
         HealParty(party);
         break;
