@@ -1,5 +1,5 @@
 {
- "version": "1796081052",
+ "version": "1796081141",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -163,6 +163,28 @@
      "Treecko",
      "Dratini",
      "Swinub"
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "pack": "pool/run8-inle.slpk",
+   "packs": {
+    "Inle": "pool/run8-inle.slpk",
+    "Louis": "pool/run8-louis.slpk"
+   },
+   "seed": "soullink-pool-8",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Ralts",
+     "Totodile",
+     "Turtwig"
+    ],
+    "Louis": [
+     "Horsea",
+     "Weedle",
+     "Cleffa"
     ]
    }
   }
