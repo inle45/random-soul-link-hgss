@@ -1,5 +1,5 @@
 {
- "version": "1796070479",
+ "version": "1796070527",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -93,6 +93,18 @@
     "Weedle",
     "Hoppip",
     "Dratini"
+   ]
+  },
+  {
+   "id": 8,
+   "patch": "pool/run8.bps",
+   "seed": "soullink-pool-8",
+   "runBin": 126651392,
+   "label": "",
+   "starters": [
+    "Geodude",
+    "Porygon",
+    "Seedot"
    ]
   }
  ],
