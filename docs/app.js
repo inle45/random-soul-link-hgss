@@ -1444,13 +1444,13 @@ class Streamer {
   getStream() {
     if (this.stream && this.stream.getVideoTracks().some((t) => t.readyState === "live")) return this.stream;
     const c = this.canvas();
-    this.stream = c && c.captureStream ? c.captureStream(20) : null;
+    this.stream = c && c.captureStream ? c.captureStream(12) : null;
     return this.stream;
   }
   send(m) { this.soul.net.send({ from: this.soul.me, ...m }); }
 
   async onMessage(m) {
-    if (m.to !== this.soul.me) return;
+    if (m.to !== this.soul.me || settings.stream === false) return;
     if (m.t === "watch") await this.offer(m.from);
     else if (m.t === "rtc-answer" && this.peers[m.from]) await this.peers[m.from].setRemoteDescription(m.sdp).catch(() => {});
     else if (m.t === "rtc-ice" && this.peers[m.from]) await this.peers[m.from].addIceCandidate(m.c).catch(() => {});
@@ -1466,7 +1466,14 @@ class Streamer {
     const pc = new RTCPeerConnection(RTC_CONFIG);
     pc.created = Date.now();
     this.peers[id] = pc;
-    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    stream.getTracks().forEach((t) => {
+      const sender = pc.addTrack(t, stream);
+      try { // keep the phone light: low bitrate, half resolution
+        const prm = sender.getParameters();
+        prm.encodings = [{ maxBitrate: 350000, scaleResolutionDownBy: 2, maxFramerate: 12 }];
+        sender.setParameters(prm).catch(() => {});
+      } catch (e) { /* older browser */ }
+    });
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: "rtc-ice", to: id, c: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {
       if (["failed", "closed"].includes(pc.connectionState)) { pc.close(); if (this.peers[id] === pc) delete this.peers[id]; }
@@ -1477,6 +1484,7 @@ class Streamer {
 
   // fallback: a small JPEG per second to spectators without video
   tick() {
+    if (settings.stream === false) return;
     const now = Date.now();
     const ids = Object.keys(this.snapUntil).filter((id) => this.snapUntil[id] > now);
     if (!ids.length || now - (this.lastSnap || 0) < 1000) return;
@@ -1786,7 +1794,7 @@ function startEmulator(blob, player) {
       gm.toggleFastForward(ff ? 1 : 0);
       $("ff").classList.toggle("on", ff);
     };
-    setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, 100);
+    setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, 250);
     if (window.cloud) window.cloud.onGameStart(gm).catch((e) => console.error(e));
   };
   const s = document.createElement("script");
@@ -2033,6 +2041,8 @@ if (document.body.dataset.page === "spectate") {
   $("set-sound").checked = settings.lowHpSound;
   $("set-fs").value = settings.frameskip;
   $("set-same").checked = settings.sameWild === true;
+  $("set-stream").checked = settings.stream !== false;
+  $("set-stream").onchange = () => { settings.stream = $("set-stream").checked; saveSettings(); toast(settings.stream ? "Stream activé" : "Stream coupé (plus fluide)"); };
   $("set-starter").checked = settings.starterClause !== false;
   $("set-starter").onchange = () => { settings.starterClause = $("set-starter").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-heals").value = String(settings.healsPerBadge ?? 3);
