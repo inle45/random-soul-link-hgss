@@ -384,6 +384,82 @@ def apply_easter_eggs(dex, picker, data):
         }.get(trainer["type"], trainer["type"])
 
 
+# Important trainers: gym leaders, Elite Four, Champion, Team Rocket bosses.
+# They always get 6 Pokémon, and leaders / Elite Four keep their type.
+BOSS_TYPES = {
+    "TRAINERCLASS_LEADER_FALKNER": "Flying", "TRAINERCLASS_LEADER_BUGSY": "Bug",
+    "TRAINERCLASS_LEADER_WHITNEY": "Normal", "TRAINERCLASS_LEADER_MORTY": "Ghost",
+    "TRAINERCLASS_LEADER_CHUCK": "Fighting", "TRAINERCLASS_LEADER_JASMINE": "Steel",
+    "TRAINERCLASS_LEADER_PRYCE": "Ice", "TRAINERCLASS_LEADER_CLAIR": "Dragon",
+    "TRAINERCLASS_LEADER_BROCK": "Rock", "TRAINERCLASS_LEADER_MISTY": "Water",
+    "TRAINERCLASS_LEADER_LT_SURGE": "Electric", "TRAINERCLASS_LEADER_ERIKA": "Grass",
+    "TRAINERCLASS_LEADER_JANINE": "Poison", "TRAINERCLASS_LEADER_SABRINA": "Psychic",
+    "TRAINERCLASS_LEADER_BLAINE": "Fire", "TRAINERCLASS_LEADER_BLUE": None,
+    "TRAINERCLASS_ELITE_FOUR_WILL": "Psychic", "TRAINERCLASS_ELITE_FOUR_KOGA": "Poison",
+    "TRAINERCLASS_ELITE_FOUR_BRUNO": "Fighting", "TRAINERCLASS_ELITE_FOUR_KAREN": "Dark",
+    "TRAINERCLASS_CHAMPION": "Dragon",
+    "TRAINERCLASS_EXECUTIVE_ARCHER": None, "TRAINERCLASS_EXECUTIVE_ARIANA": None,
+    "TRAINERCLASS_EXECUTIVE_PETREL": None, "TRAINERCLASS_EXECUTIVE_PROTON": None,
+    "TRAINERCLASS_ROCKET_BOSS": None, "TRAINERCLASS_PKMN_TRAINER_RED": None,
+}
+
+
+def boss_floor(level):
+    """Minimum base stat total for a boss Pokémon of this level."""
+    for lvl, bst in ((15, 300), (22, 360), (30, 420), (40, 460), (50, 490)):
+        if level < lvl:
+            return bst
+    return 520
+
+
+def fill_boss_teams(dex, picker, data, themed):
+    """Give every important trainer 6 strong Pokémon (themed when possible)."""
+    for trainer in data["trainers"]:
+        cls = trainer["class"]
+        if cls not in BOSS_TYPES or trainer.get("double") or not trainer["party"]:
+            continue  # tag / double battles keep their size
+        type_ = BOSS_TYPES[cls] if themed else None
+        party = trainer["party"]
+        ace = max(party, key=lambda m: m["level"])
+        ace_bst = max(dex.bst[dex.num(ace["species"])], boss_floor(ace["level"]))
+        used = set()
+
+        def pick(num, level, is_ace, new_member=False):
+            target = boss_floor(level) if is_ace else max(boss_floor(level), int(ace_bst * 0.85))
+            if not type_ and not new_member and dex.bst[num] >= target:
+                return num  # untyped boss: keep strong enough randomized members
+            target = max(target, dex.bst[num] if not type_ and not new_member else 0)
+            return picker.similar(num, 0.08, exclude=used, type_=type_, scale=target / dex.bst[num])
+
+        for mon in party:
+            num = dex.num(mon["species"])
+            if num is None:
+                continue
+            new = pick(num, mon["level"], mon is ace)
+            if new != num:
+                mon["species"] = dex.const(new)
+                mon.pop("form", None)
+                mon.pop("moves", None)
+            used.add(new)
+        # new members: level of the rest of the team, the ace stays last
+        others = sorted(m["level"] for m in party if m is not ace) or [ace["level"] - 2]
+        filler_level = others[len(others) // 2]
+        while len(party) < 6:
+            ref = dict(party[0])
+            new = pick(dex.num(ace["species"]), filler_level, False, new_member=True)
+            used.add(new)
+            mon = {k: v for k, v in ref.items() if k not in ("moves", "form")}
+            mon["species"] = dex.const(new)
+            mon["level"] = filler_level
+            party.insert(party.index(ace), mon)
+        party.remove(ace)
+        party.append(ace)
+        trainer["type"] = {
+            "TRTYPE_MON_MOVES": "TRTYPE_MON",
+            "TRTYPE_MON_ITEM_MOVES": "TRTYPE_MON_ITEM",
+        }.get(trainer["type"], trainer["type"])
+
+
 def encode_name(name):
     """Player name in the game charset (A=0x12B, a=0x145, 0-9=0x121)."""
     codes = []
@@ -420,6 +496,7 @@ def main():
     ap.add_argument("--wild-fully-random", dest="wild_similar", action="store_false",
                     help="wild Pokémon ignore strength (default: similar base stat total)")
     ap.add_argument("--legendaries", action="store_true", help="allow legendaries in the pools")
+    ap.add_argument("--no-full-teams", action="store_true", help="keep the original team size of bosses")
     ap.add_argument("--no-easter-eggs", action="store_true", help="keep the original trainer names")
     ap.add_argument("--name", default="Ethan", help="player name (the intro is skipped)")
     ap.add_argument("--girl", action="store_true", help="play as Lyra instead of Ethan")
@@ -454,6 +531,12 @@ def main():
         rng = random.Random(f"{args.seed}/trainers")
         randomize_trainers(dex, Picker(dex, rng, args.legendaries), starter_map)
         summary.append("trainers: randomized (similar strength)")
+    if not args.no_full_teams:
+        rng = random.Random(f"{args.seed}/bosses")
+        data = load_json(TRAINERS)
+        fill_boss_teams(dex, Picker(dex, rng, args.legendaries), data, themed=not args.no_trainers)
+        save_json(TRAINERS, data)
+        summary.append("bosses: 6 Pokémon each" + ("" if args.no_trainers else ", leaders and Elite Four themed by type"))
     if not args.no_easter_eggs:
         rng = random.Random(f"{args.seed}/eggs")
         data = load_json(TRAINERS)
