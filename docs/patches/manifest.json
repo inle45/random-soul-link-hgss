@@ -1,5 +1,5 @@
 {
- "version": "1796080234",
+ "version": "1796080414",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,6 +31,50 @@
      "Charmander",
      "Gastly",
      "Porygon"
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "pack": "pool/run2-inle.slpk",
+   "packs": {
+    "Inle": "pool/run2-inle.slpk",
+    "Louis": "pool/run2-louis.slpk"
+   },
+   "seed": "soullink-pool-2",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Zubat",
+     "Togepi",
+     "Lotad"
+    ],
+    "Louis": [
+     "Abra",
+     "Treecko",
+     "Pidgey"
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "pack": "pool/run3-inle.slpk",
+   "packs": {
+    "Inle": "pool/run3-inle.slpk",
+    "Louis": "pool/run3-louis.slpk"
+   },
+   "seed": "soullink-pool-3",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Trapinch",
+     "Horsea",
+     "Duskull"
+    ],
+    "Louis": [
+     "Hoppip",
+     "Charmander",
+     "Geodude"
     ]
    }
   }
