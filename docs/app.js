@@ -1995,7 +1995,13 @@ if (document.body.dataset.page === "spectate") {
   spectate();
 } else {
   $("change-who").onclick = () => { store.set("player", null); boot(); };
-  $("open-panel").onclick = () => { if (soul) soul.renderPanel(); $("panel").classList.remove("hidden"); };
+  // the panel always opens, even if part of it fails to render
+  $("open-panel").onclick = () => {
+    $("panel").classList.remove("hidden");
+    if (soul) {
+      try { soul.renderPanel(); } catch (e) { console.error(e); toast("Erreur du panneau : " + e.message, true); }
+    }
+  };
   $("close-panel").onclick = () => $("panel").classList.add("hidden");
   $("logout").onclick = () => {
     const p = store.get("player", null);
