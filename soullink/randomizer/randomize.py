@@ -148,18 +148,19 @@ class Picker:
         self.pool = [n for n in range(1, 494)
                      if n not in BANNED_DEX and (allow_legendaries or n not in LEGENDARY_DEX)]
 
-    def similar(self, orig_num, tolerance, exclude=()):
-        """Random species whose base stat total is close to orig_num's."""
-        target = self.dex.bst[orig_num]
+    def similar(self, orig_num, tolerance, exclude=(), type_=None, scale=1.0):
+        """Random species whose base stat total is close to orig_num's (x scale)."""
+        target = self.dex.bst[orig_num] * scale
         tol = tolerance
+        pool = [n for n in self.pool if type_ is None or type_ in self.dex.types[n]] or self.pool
         while True:
-            cands = [n for n in self.pool
+            cands = [n for n in pool
                      if abs(self.dex.bst[n] - target) <= target * tol and n not in exclude]
             if len(cands) >= 5 or tol > 2:
                 break
             tol += 0.05
         if not cands:
-            cands = [n for n in self.pool if n not in exclude] or self.pool
+            cands = [n for n in pool if n not in exclude] or pool
         return self.rng.choice(cands)
 
     def any(self, exclude=()):
@@ -302,6 +303,87 @@ def randomize_trainers(dex, picker, starter_map):
     save_json(TRAINERS, data)
 
 
+# Friends turned into trainers (names are 7 characters max in battle).
+# index in trainers.json -> (name, {message type: text})
+EASTER_EGG_TRAINERS = {
+    8: ("Mat454", {  # Youngster Joey, Route 30
+        "TRMSG_INTRO": "Hé, c’est Mat454 !\\nMon Pokémon est dans le top\\ndu classement... enfin presque.\\r",
+        "TRMSG_LOSE": "Ah... j’ai lag.\\n",
+        "TRMSG_AFTER": "GG, mais c’était pas\\nmon vrai compte.\\n",
+        "TRMSG_PHONE_REMATCH_INTRO": "Revanche ! Cette fois sans lag !\\r"}),
+    27: ("Noa", {  # Picnicker Liz, Route 32
+        "TRMSG_INTRO": "Coucou, c’est Noa !\\nOn pique-nique ou on se bat ?\\r",
+        "TRMSG_LOSE": "Mon sandwich est tombé...\\n",
+        "TRMSG_AFTER": "La prochaine fois j’apporte\\ndes Pokémon plus costauds.\\n",
+        "TRMSG_PHONE_REMATCH_INTRO": "Noa est de retour !\\r"}),
+    25: ("Valentin", {  # Hiker Russel, Union Cave
+        "TRMSG_INTRO": "Valentin ne recule devant\\naucune montagne !\\r",
+        "TRMSG_LOSE": "Bon... je redescends.\\n",
+        "TRMSG_AFTER": "La grotte, c’est chez moi.\\n"}),
+    50: ("Jarod", {  # Bird Keeper Abe, Violet Gym
+        "TRMSG_INTRO": "Jarod, bras droit du champion.\\nIci on vole haut !\\r",
+        "TRMSG_LOSE": "Atterrissage forcé...\\n",
+        "TRMSG_AFTER": "Le champion va te plumer.\\n"}),
+    49: ("Amaury", {  # Youngster Albert
+        "TRMSG_INTRO": "Amaury te bloque le chemin.\\nPas de péage, juste un combat !\\r",
+        "TRMSG_LOSE": "OK, OK... passe.\\n",
+        "TRMSG_AFTER": "Je m’entraîne encore un peu.\\n"}),
+    37: ("Laurent", {  # Gentleman Preston
+        "TRMSG_INTRO": "Laurent, gentleman distingué.\\nUn petit combat, cher ami ?\\r",
+        "TRMSG_LOSE": "Quelle classe. Bravo.\\n",
+        "TRMSG_AFTER": "Le thé est servi\\nquand tu veux.\\n"}),
+    108: ("Maxence", {  # Ace Trainer Ryan
+        "TRMSG_INTRO": "Maxence. Ace Trainer.\\nTu vas transpirer.\\r",
+        "TRMSG_LOSE": "Respect, t’es chaud.\\n",
+        "TRMSG_AFTER": "On se refait ça un jour.\\n"}),
+    158: ("Noé", {  # Black Belt Kiyo, Mt. Mortar
+        "TRMSG_LOSE": "OSS ! Ceinture... rétrogradée...\\n"}),
+    17: ("Noé", {  # Black Belt Kenji, Route 45
+        "TRMSG_INTRO": "OSS ! Noé, karatéka !\\nMes poings vont parler !\\r",
+        "TRMSG_LOSE": "Encore 1000 pompes...\\n",
+        "TRMSG_AFTER": "Le karaté, c’est la vie.\\n",
+        "TRMSG_PHONE_REMATCH_INTRO": "OSS ! Revanche !\\r"}),
+    485: ("MaxNoir", {  # Executive Archer, Radio Tower
+        "TRMSG_LAST_POKE": "Maxence Le Noir ne perd jamais !\\r",
+        "TRMSG_LAST_POKE_HALF": "Impossible...\\r",
+        "TRMSG_LOSE": "Maxence Le Noir... vaincu ?!\\n"}),
+    14: ("Noël", {  # Burglar Duncan
+        "TRMSG_INTRO": "Noël, chômeur professionnel.\\nTon argent m’intéresse !\\r",
+        "TRMSG_LOSE": "Retour à l’agence pour l’emploi...\\n",
+        "TRMSG_AFTER": "Je cherche du boulot.\\nOu pas.\\n"}),
+}
+
+
+EASTER_EGG_TYPES = {17: "Fighting", 158: "Fighting", 485: "Dark", 50: "Flying"}
+
+
+def apply_easter_eggs(dex, picker, data):
+    """Rename some trainers after friends and give them a stronger team."""
+    for idx, (name, messages) in EASTER_EGG_TRAINERS.items():
+        trainer = data["trainers"][idx]
+        trainer["name"] = "{TRNAME}" + name
+        for msg in trainer["messages"]:
+            if msg["type"] in messages:
+                msg["message"] = messages[msg["type"]]
+        trainer["ai_flags"] = max(trainer["ai_flags"], 7)
+        party = trainer["party"]
+        for mon in party:
+            num = dex.num(mon["species"])
+            if num is not None:
+                # ~15% stronger than the original, in the trainer's theme if any
+                mon["species"] = dex.const(picker.similar(num, 0.12, type_=EASTER_EGG_TYPES.get(idx), scale=1.15))
+            mon["level"] = mon["level"] + 2
+            mon.pop("moves", None)
+        if 0 < len(party) < 3:
+            extra = dict(party[-1])
+            extra["species"] = dex.const(picker.similar(dex.num(party[-1]["species"]), 0.15, type_=EASTER_EGG_TYPES.get(idx)))
+            party.append(extra)
+        trainer["type"] = {
+            "TRTYPE_MON_MOVES": "TRTYPE_MON",
+            "TRTYPE_MON_ITEM_MOVES": "TRTYPE_MON_ITEM",
+        }.get(trainer["type"], trainer["type"])
+
+
 def encode_name(name):
     """Player name in the game charset (A=0x12B, a=0x145, 0-9=0x121)."""
     codes = []
@@ -338,6 +420,7 @@ def main():
     ap.add_argument("--wild-fully-random", dest="wild_similar", action="store_false",
                     help="wild Pokémon ignore strength (default: similar base stat total)")
     ap.add_argument("--legendaries", action="store_true", help="allow legendaries in the pools")
+    ap.add_argument("--no-easter-eggs", action="store_true", help="keep the original trainer names")
     ap.add_argument("--name", default="Ethan", help="player name (the intro is skipped)")
     ap.add_argument("--girl", action="store_true", help="play as Lyra instead of Ethan")
     args = ap.parse_args()
@@ -371,6 +454,12 @@ def main():
         rng = random.Random(f"{args.seed}/trainers")
         randomize_trainers(dex, Picker(dex, rng, args.legendaries), starter_map)
         summary.append("trainers: randomized (similar strength)")
+    if not args.no_easter_eggs:
+        rng = random.Random(f"{args.seed}/eggs")
+        data = load_json(TRAINERS)
+        apply_easter_eggs(dex, Picker(dex, rng, args.legendaries), data)
+        save_json(TRAINERS, data)
+        summary.append("easter egg trainers: " + ", ".join(n for n, _ in EASTER_EGG_TRAINERS.values()))
 
     (GAME / "soullink_seed.txt").write_text("\n".join(summary) + "\n")
     print("\n".join(summary))
