@@ -46,6 +46,7 @@
   #end { position:fixed; inset:0; z-index:70; background:rgba(10,11,15,.96); overflow:auto; padding:24px 16px; text-align:center; }
   #end table { margin:12px auto; border-collapse:collapse; } #end td, #end th { padding:6px 10px; border-bottom:1px solid #2a2f3a; }
   .actions button { flex:1 1 30%; }
+  .trade-btn { text-align:left; font-weight:500; }
   label.opt { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid #2a2f3a; }
   select, input[type=checkbox] { font:inherit; }
   /* EmulatorJS touch gamepad: a bit smaller and see-through so the DS touch screen stays usable */
@@ -120,6 +121,8 @@
     <button id="cmd-heal">❤️ Soigner</button><button id="cmd-pc">💻 PC</button><button id="cmd-relearn">📖 Réapprendre</button>
   </div>
   <div id="panel-teams"></div>
+  <h2 id="trade-title">Échanges</h2>
+  <div id="panel-trades" style="display:grid;gap:6px"></div>
   <h2>Paires (par lieu de capture)</h2>
   <table id="panel-pairs"></table>
   <h2>Cimetière</h2>

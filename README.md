@@ -52,6 +52,7 @@ paires et le cimetière.
 - **1 capture par zone** : seule la première rencontre de chaque zone peut être capturée (dès que tu as des Poké Balls). Doublon (espèce déjà capturée) : la zone reste libre, cherche autre chose. Shiny : toujours capturable. Un bandeau rouge s’affiche en combat quand la capture est impossible.
 - **Alarme** : quand un Pokémon de l’autre passe dans le rouge en combat, ça sonne chez toi.
 - **Fin de run** : quand toute l’équipe d’un joueur est morte, les deux voient le bilan (badges, dresseurs battus, morts, temps). **Nouvelle run** passe à la run suivante pour vous deux (nouvelles graines ; la run 3 n’a que des légendaires ; parfois un événement « tout shiny »).
+- **Échanges** : dans le panneau Équipes, tu peux échanger un de tes Pokémon contre celui de l’autre **capturé au même endroit** (la paire reste liée), **3 fois maximum par run**. L’autre doit accepter, et vous devez être tous les deux connectés et libres de bouger. Le Pokémon reçu devient le tien (il t’obéit).
 - **Vue spectateur** (dans Réglages) : une page à ouvrir sur un 2e écran ou un PC pour suivre les deux runs en direct.
 - **Réglages** : multiplicateur d’XP, règle de capture, alarme, saut d’images pour les téléphones lents.
 

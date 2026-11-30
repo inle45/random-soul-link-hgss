@@ -273,10 +273,11 @@ const O = {
   details: 0xd4, inBattle: 0x14c, catchBlocked: 0x14d, trainersBeaten: 0x14e, playSeconds: 0x150,
   zonesUsed: 0x154, expPercent: 0x156, options: 0x157, commandDone: 0x158,
 };
-const BLOCK_SIZE = 0x15c;
-const LAYOUT_VERSION = 2;
+const BLOCK_SIZE = 0x338;
+const LAYOUT_VERSION = 3;
+const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, max: 3 };
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
-const CMD = { heal: 1, pc: 2, relearn: 3 };
+const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5 };
 
 // current run (shared by both players through the cloud)
 let RUN = { id: 1, shiny: false };
@@ -321,6 +322,8 @@ class SoulLink {
     this.runOver = false;
     this.allDeadSince = 0;
     this.lastCommandDone = null;
+    this.trades = store.get("trades", 0);
+    this.trade = null; // trade in progress
     const T = CONFIG.transport === "local" ? LocalTransport : SupabaseTransport;
     this.net = new T(me, (m) => this.onMessage(m));
   }
@@ -383,6 +386,7 @@ class SoulLink {
       w8(O.command, this.pendingCommand);
       this.pendingCommand = 0;
     }
+    if (this.trade) this.tradeStep(dv, b, now);
 
     // my position -> partner
     const s = O.self;
@@ -522,6 +526,20 @@ class SoulLink {
       this.store.set("partnerStats", this.partnerStats);
       this.checkPartnerLowHp();
       if (!$("panel").classList.contains("hidden")) this.renderPanel();
+    } else if (m.t === "tradeOffer") {
+      this.onTradeOffer(m);
+    } else if (m.t === "tradeAccept") {
+      if (this.trade && this.trade.id === m.id && this.trade.stage === "offered") {
+        this.trade.stage = "export";
+        toast(`${m.from} accepte l’échange…`);
+      }
+    } else if (m.t === "tradeDecline") {
+      if (this.trade && this.trade.id === m.id) {
+        this.trade = null;
+        toast(`${m.from} refuse l’échange.`);
+      }
+    } else if (m.t === "tradeData") {
+      if (this.trade && this.trade.id === m.id) this.trade.partnerData = m.data;
     } else if (m.t === "runLost") {
       if (!this.runOver) this.endRun(m.reason || (m.from + " a perdu la run"), true);
     } else if (m.t === "newRun") {
@@ -550,6 +568,93 @@ class SoulLink {
   command(name) {
     this.pendingCommand = CMD[name];
     toast(name === "heal" ? "Soin en cours…" : "Ouverture… (dès que tu es libre de bouger)");
+  }
+
+  // -- trades between linked Pokémon (same capture area), 3 per run ---------
+
+  tradeablePairs() {
+    const pairs = [];
+    this.myParty.forEach((mine) => {
+      if (mine.flags & 3) return;
+      const theirs = this.partnerParty.find((t) => t.metLoc === mine.metLoc && !(t.flags & 3));
+      if (theirs) pairs.push({ loc: mine.metLoc, mine, theirs });
+    });
+    return pairs;
+  }
+
+  offerTrade(loc) {
+    if (this.trades >= TRADE.max) return toast(`Plus d’échange possible dans cette run (${TRADE.max} max).`, true);
+    if (Date.now() - this.partnerSeen > 6000) return toast(`${this.partnerName} n’est pas connecté.`, true);
+    if (this.trade) return toast("Un échange est déjà en cours.", true);
+    const id = String(Date.now());
+    this.trade = { id, loc, stage: "offered", started: Date.now() };
+    this.net.send({ t: "tradeOffer", from: this.me, id, loc, trades: this.trades });
+    toast(`Proposition envoyée à ${this.partnerName}…`);
+    $("panel").classList.add("hidden");
+  }
+
+  onTradeOffer(m) {
+    const mine = this.myParty.find((x) => x.metLoc === m.loc && !(x.flags & 3));
+    const theirs = this.partnerParty.find((x) => x.metLoc === m.loc && !(x.flags & 3));
+    const used = Math.max(this.trades, m.trades || 0);
+    if (this.trade || !mine || used >= TRADE.max) {
+      this.net.send({ t: "tradeDecline", from: this.me, id: m.id });
+      return;
+    }
+    const ok = window.confirm(`${m.from} propose d’échanger son ${theirs ? speciesName(theirs.species) : "Pokémon"} contre ton `
+      + `${speciesName(mine.species)} (${mapsecName(m.loc)}).\nÉchanges utilisés : ${used}/${TRADE.max}. Accepter ?`);
+    if (!ok) {
+      this.net.send({ t: "tradeDecline", from: this.me, id: m.id });
+      return;
+    }
+    this.trade = { id: m.id, loc: m.loc, stage: "export", started: Date.now() };
+    this.net.send({ t: "tradeAccept", from: this.me, id: m.id });
+    toast("Échange accepté, ne bouge plus quelques secondes…");
+  }
+
+  tradeStep(dv, b, now) {
+    const t = this.trade;
+    const r8 = (o) => dv.getUint8(b + o);
+    if (now - t.started > 90000) {
+      this.trade = null;
+      return toast("Échange annulé (trop long). Réessayez quand vous êtes libres de bouger.", true);
+    }
+    if (r8(O.command) !== 0) return; // a command is still waiting for the game
+    if (t.stage === "export") {
+      const slot = this.myParty.findIndex((x) => x.metLoc === t.loc && !(x.flags & 3));
+      if (slot < 0) {
+        this.trade = null;
+        return toast("Échange annulé : le Pokémon n’est plus dans l’équipe.", true);
+      }
+      t.slot = slot;
+      dv.setUint8(b + TRADE.slot, slot);
+      dv.setUint8(b + TRADE.result, 0);
+      dv.setUint8(b + O.command, CMD.tradeExport);
+      t.stage = "exporting";
+    } else if (t.stage === "exporting" && r8(TRADE.result) !== 0) {
+      if (r8(TRADE.result) !== 1) { this.trade = null; return toast("Échange impossible.", true); }
+      const bytes = new Uint8Array(dv.buffer, b + TRADE.out, TRADE.size).slice();
+      this.net.send({ t: "tradeData", from: this.me, id: t.id, data: u8ToB64(bytes) });
+      t.stage = "waiting";
+    } else if (t.stage === "waiting" && t.partnerData) {
+      const bytes = b64ToU8(t.partnerData);
+      if (bytes.length !== TRADE.size) { this.trade = null; return toast("Échange corrompu, annulé.", true); }
+      new Uint8Array(dv.buffer, b + TRADE.in, TRADE.size).set(bytes);
+      dv.setUint8(b + TRADE.slot, t.slot);
+      dv.setUint8(b + TRADE.result, 0);
+      dv.setUint8(b + O.command, CMD.tradeImport);
+      t.stage = "importing";
+    } else if (t.stage === "importing" && r8(TRADE.result) !== 0) {
+      const ok = r8(TRADE.result) === 1;
+      this.trade = null;
+      if (ok) {
+        this.trades += 1;
+        this.store.set("trades", this.trades);
+        toast(`Échange réussi ! (${this.trades}/${TRADE.max}) Pense à sauvegarder.`);
+      } else {
+        toast("L’import a échoué.", true);
+      }
+    }
   }
 
   updateCatchBanner(code) {
@@ -624,6 +729,13 @@ class SoulLink {
       + (info ? ` · graine « ${info.seed} » · starters : ${info.starters.join(", ")}` : "")
       + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
     $("panel-graves").innerHTML = renderGraves(this.graves);
+    const pairs = this.tradeablePairs();
+    $("trade-title").textContent = `Échanges (${this.trades}/${TRADE.max})`;
+    $("panel-trades").innerHTML = this.trades >= TRADE.max ? '<div class="mute">Plus d’échange possible dans cette run.</div>'
+      : pairs.length ? pairs.map((p) => `<button class="ghost trade-btn" data-loc="${p.loc}">${esc(mapsecName(p.loc))} : `
+        + `ton ${esc(speciesName(p.mine.species))} ⇄ son ${esc(speciesName(p.theirs.species))}</button>`).join("")
+      : '<div class="mute">Aucune paire échangeable : il faut deux Pokémon vivants du même lieu, dans vos deux équipes.</div>';
+    for (const btn of document.querySelectorAll(".trade-btn")) btn.onclick = () => this.offerTrade(Number(btn.dataset.loc));
     if (window.cloud) window.cloud.history().then((h) => { $("panel-history").innerHTML = renderHistory(h); });
   }
 }
@@ -709,7 +821,7 @@ function lowHpAlarm() {
 // Accounts + cloud sync (Supabase RPCs protected by the player's code)
 // ---------------------------------------------------------------------------
 
-const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty"];
+const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty", "trades"];
 
 function u8ToB64(u8) {
   let s = "";
