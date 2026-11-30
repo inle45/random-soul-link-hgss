@@ -392,9 +392,12 @@ def apply_easter_eggs(dex, picker, data):
                 mon["species"] = dex.const(picker.similar(num, 0.12, type_=EASTER_EGG_TYPES.get(idx), scale=1.15))
             mon["level"] = mon["level"] + 2
             mon.pop("moves", None)
-        if 0 < len(party) < 3:
+        used = {dex.num(m["species"]) for m in party}
+        while 0 < len(party) < 3:
             extra = dict(party[-1])
-            extra["species"] = dex.const(picker.similar(dex.num(party[-1]["species"]), 0.15, type_=EASTER_EGG_TYPES.get(idx)))
+            new = picker.similar(dex.num(party[-1]["species"]), 0.15, exclude=used, type_=EASTER_EGG_TYPES.get(idx))
+            used.add(new)
+            extra["species"] = dex.const(new)
             party.append(extra)
         trainer["type"] = {
             "TRTYPE_MON_MOVES": "TRTYPE_MON",
