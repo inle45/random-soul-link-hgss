@@ -83,6 +83,15 @@ scr_seq_0003_002:
 	PlaySE SEQ_SE_DP_SELECT
 	LockAll
 	FacePlayer
+	@ Soul Link: the nurse heals right away, no dialogue
+	HealParty
+	PlayFanfare SEQ_ME_ASA
+	WaitFanfare
+	ReleaseAll
+	End
+
+_SoulLinkUnusedNurse:
+	FacePlayer
 	GetTrcardStars VAR_SPECIAL_RESULT
 	Compare VAR_SPECIAL_RESULT, 4
 	GoToIfGe _03E3

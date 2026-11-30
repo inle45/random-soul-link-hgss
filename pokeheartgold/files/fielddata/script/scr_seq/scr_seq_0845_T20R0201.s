@@ -16,6 +16,24 @@
 scr_seq_T20R0201_000:
 	ScrCmd_609
 	LockAll
+	@ Soul Link: Mom hands everything over at once (bag, trainer card, save,
+	@ options, Running Shoes, map card) and the Cherrygrove guide tour is skipped.
+	SetFlag FLAG_GOT_BAG
+	SetFlag FLAG_GOT_TRAINER_CARD
+	SetFlag FLAG_GOT_SAVE_BUTTON
+	SetFlag FLAG_GOT_OPTIONS_BUTTON
+	GiveRunningShoes
+	RegisterPokegearCard 1
+	SetFlag FLAG_HIDE_CHERRYGROVE_GUIDE_GENT
+	SetVar VAR_SCENE_CHERRYGROVE_CITY_OW, 2
+	PlayFanfare SEQ_ME_KEYITEM
+	WaitFanfare
+	SetVar VAR_SCENE_PLAYERS_HOUSE_1F, 1
+	ReleaseAll
+	End
+
+_SoulLinkUnusedMomIntro:
+	LockAll
 	ApplyMovement obj_player, _00A4
 	ApplyMovement obj_T20R0201_gsmama, _00B0
 	WaitMovement

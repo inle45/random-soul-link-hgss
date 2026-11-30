@@ -22,6 +22,32 @@ _0021:
 scr_seq_R30R0201_001:
 	ScrCmd_609
 	LockAll
+	@ Soul Link: no cutscene, get the Mystery Egg, the Pokedex and Oak's number
+	GiveItemNoCheck ITEM_MYSTERY_EGG, 1
+	GivePokedex
+	SetFlag FLAG_GOT_POKEDEX
+	ScrCmd_573
+	RegisterGearNumber PHONE_CONTACT_PROF__OAK
+	PlayFanfare SEQ_ME_ITEM
+	WaitFanfare
+	HealParty
+	HidePerson obj_R30R0201_ookido
+	ReleaseAll
+	SetVar VAR_SCENE_MR_POKEMONS_HOUSE, 1
+	SetSpawn SPAWN_CHERRYGROVE
+	SetFlag FLAG_HIDE_MR_POKEMONS_HOUSE_OAK
+	SetFlag FLAG_HIDE_COMM_CLUB_CLOSED_LADIES
+	ClearFlag FLAG_HIDE_COMM_CLUB_RECEPTIONISTS
+	SetFlag FLAG_HIDE_NEW_BARK_RIVAL
+	SetVar VAR_SCENE_CHERRYGROVE_CITY_OW, 3
+	ClearFlag FLAG_HIDE_CHERRYGROVE_RIVAL
+	SetVar VAR_SCENE_ELMS_LAB, 3
+	ClearFlag FLAG_HIDE_ELMS_LAB_OFFICER
+	SetVar VAR_SCENE_ROUTE_30_OW, 2
+	End
+
+_SoulLinkUnusedMrPokemon:
+	LockAll
 	ApplyMovement obj_R30R0201_gsgentleman, _03AC
 	WaitMovement
 	ApplyMovement obj_R30R0201_ookido, _041C

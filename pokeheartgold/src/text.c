@@ -208,7 +208,26 @@ static void RunTextPrinter(SysTask *task, TextPrinter *printer) {
 
         GenerateFontHalfRowLookupTable(printer->template.fgColor, printer->template.bgColor, printer->template.shadowColor);
 
-        switch (RenderFont(printer)) {
+        RenderResult result = RenderFont(printer);
+        // Soul Link: with the "fast" text speed, print the whole page in one
+        // frame. Stops at button prompts / pauses (RENDER_UPDATE) as usual.
+        if (printer->textSpeedBottom == 0) {
+            BOOL printed = FALSE;
+            for (int n = 0; n < 512 && result == RENDER_PRINT; n++) {
+                printed = TRUE;
+                if (printer->callback != NULL) {
+                    printer->unk2D = printer->callback(&printer->template, printer->unk2E);
+                    if (printer->unk2D != 0) {
+                        break;
+                    }
+                }
+                result = RenderFont(printer);
+            }
+            if (printed && result != RENDER_PRINT) {
+                CopyWindowToVram(printer->template.window);
+            }
+        }
+        switch (result) {
         case RENDER_PRINT:
             CopyWindowToVram(printer->template.window);
             // fallthrough

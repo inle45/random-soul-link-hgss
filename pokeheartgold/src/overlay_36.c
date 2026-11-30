@@ -35,6 +35,12 @@
 #include "unk_02066EDC.h"
 #include "unk_02091564.h"
 
+#include "constants/charcode.h"
+#include "pm_string.h"
+#include "player_data.h"
+#include "save_misc_data.h"
+#include "soullink_config.h"
+
 #define HEAPID_OV36 (HEAP_ID_OV36)
 
 extern const OverlayManagerTemplate gApplication_OakSpeech;
@@ -106,10 +112,31 @@ BOOL ov36_TitleScreen_NewGame_AppExec(OverlayManager *man, int *state) {
     return TRUE;
 }
 
+// Soul Link: skip Professor Oak's speech and the naming screens. The player
+// name and gender come from soullink_config.h; the rival is named Silver.
+static void SoulLink_SkipOakSpeech(SaveData *saveData) {
+    static const u16 playerName[] = SOULLINK_PLAYER_NAME;
+    static const u16 rivalName[] = { 0x13D, 0x14D, 0x150, 0x15A, 0x149, 0x156, EOS }; // "Silver"
+
+    PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
+    String *str = String_New(PLAYER_NAME_LENGTH + 1, HEAPID_OV36);
+    CopyU16ArrayToString(str, playerName);
+    PlayerName_StringToFlat(profile, str);
+    PlayerProfile_SetTrainerGender(profile, SOULLINK_PLAYER_GENDER);
+    CopyU16ArrayToString(str, rivalName);
+    Save_Misc_RivalName_Set(Save_Misc_Get(saveData), str);
+    String_Delete(str);
+
+    Options *options = Save_PlayerData_GetOptionsAddr(saveData);
+    Options_SetTextSpeed(options, 2);   // fast (= instant text)
+    Options_SetBattleStyle(options, 1); // "Set": no free switch after a KO
+}
+
 BOOL ov36_TitleScreen_NewGame_AppExit(OverlayManager *man, int *state) {
-#pragma unused(man, state)
+#pragma unused(state)
+    SoulLink_SkipOakSpeech(((struct UnkStruct_02111868_sub *)OverlayManager_GetArgs(man))->saveData);
     Heap_Destroy(HEAPID_OV36);
-    RegisterMainOverlay(FS_OVERLAY_ID_NONE, &gApplication_OakSpeech);
+    RegisterMainOverlay(FS_OVERLAY_ID(OVY_36), &ov36_App_InitGameState_AfterOakSpeech);
 
     return TRUE;
 }
