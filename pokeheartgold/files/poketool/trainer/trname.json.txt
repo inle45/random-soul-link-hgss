@@ -1,0 +1,17 @@
+{
+    "key": 55533,
+    "messages": [{% set i=0 %}
+## for trainer in trainers
+## if i != 0
+        ,
+## endif
+        {
+            "id": "msg_0729_{{ fmtInt( i, 5, 2 ) }}",
+            "en_US": [
+                "{{ trainer.name }}"
+            ]
+        }
+        {% set i=i+1 %}
+## endfor
+    ]
+}

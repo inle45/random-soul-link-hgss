@@ -1,0 +1,14 @@
+#include "constants/scrcmd.h"
+#include "fielddata/script/scr_seq/event_0074.h"
+#include "constants/init_script_types.h"
+#include "macros/script.inc"
+
+
+
+	InitScriptEntry_OnFrameTable scr_seq_0074_map_scripts_2
+	InitScriptEntryEnd
+
+scr_seq_0074_map_scripts_2:
+	InitScriptFrameTableEnd
+
+	InitScriptEnd

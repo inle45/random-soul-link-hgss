@@ -1,0 +1,11 @@
+#include "constants/scrcmd.h"
+#include "fielddata/script/scr_seq/event_R27.h"
+#include "constants/init_script_types.h"
+#include "macros/script.inc"
+
+
+
+	InitScriptEntry_OnTransition _EV_scr_seq_R27_003 + 1
+	InitScriptEntryEnd
+
+	InitScriptEnd

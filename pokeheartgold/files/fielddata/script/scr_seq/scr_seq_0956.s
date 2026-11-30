@@ -1,0 +1,9 @@
+#include "constants/scrcmd.h"
+#include "fielddata/script/scr_seq/event_0956.h"
+#include "msgdata/msg/msg_0003_EVERYWHERE.h"
+#include "macros/script.inc"
+
+
+	ScrDefEnd
+
+	.balign 4, 0

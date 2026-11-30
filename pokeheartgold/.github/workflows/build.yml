@@ -1,0 +1,101 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CC: gcc-10
+  CXX: g++-10
+  COMPARE: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Update and Install Software
+        run: |
+          sudo add-apt-repository ppa:ubuntu-toolchain-r/test -y
+          sudo apt update
+          sudo apt -y --allow-downgrades install g++-10-multilib linux-libc-dev binutils-arm-none-eabi p7zip-full pkg-config libpugixml-dev ppa-purge
+          sudo ppa-purge -y ppa:ubuntu-toolchain-r/test || true
+          sudo dpkg --add-architecture i386
+          sudo apt update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+
+      - name: Checkout Repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@fc79b3f67fa8a838184ce84a674ca12238d2c761 # master 2025 May 08
+        with:
+          swap-size-gb: 19
+
+      - name: Build HeartGold
+        env:
+          GAME_VERSION: HEARTGOLD
+          GAME_LANGUAGE: ENGLISH
+          GAME_REVISION: 0
+        run: make -j4 2> >(sed -r 's/^/::notice::/')
+
+      - name: Build SoulSilver
+        env:
+          GAME_VERSION: SOULSILVER
+          GAME_LANGUAGE: ENGLISH
+          GAME_REVISION: 0
+        run: make -j4 2> >(sed -r 's/^/::notice::/')
+
+      - name: Calcrom
+        id: calcrom
+        if: ${{ github.event_name == 'push' }}
+        uses: ./.github/actions/calcrom/
+        with:
+          romnames: heartgold.us soulsilver.us
+
+      - name: Webhook
+        if: ${{ github.event_name == 'push' }}
+        uses: tsickert/discord-webhook@b217a69502f52803de774ded2b1ab7c282e99645 # v7.0.0
+        with:
+          webhook-url: ${{ secrets.WEBHOOKURL }}
+          content: |
+            pokeheartgold progress:
+            ```
+            ${{ steps.calcrom.outputs.calcrom_output }}
+            ```
+          username: OK
+          avatar-url: https://i.imgur.com/38BQHdd.png
+        continue-on-error: true
+
+      - name: Post error upload
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pokeheartgold-failure-${{ github.run_id }}
+          path: build/
+          retention-days: 1
+
+      - name: Checkout xMAP
+        if: ${{ github.event_name == 'push' && github.repository == 'pret/pokeheartgold' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: "xmap"
+          ref: "xmap"
+
+      - name: Move xMAP
+        if: ${{ github.event_name == 'push' && github.repository == 'pret/pokeheartgold' }}
+        run: |
+          mkdir -p xmap
+          cp build/heartgold.us/*.xMAP xmap/heartgoldus.xMAP
+          cp build/soulsilver.us/*.xMAP xmap/soulsilverus.xMAP
+          echo "XMAP_COMMIT_MSG=$( git log --format=%s ${GITHUB_SHA} )" >> $GITHUB_ENV
+
+      - name: Update xMAP
+        if: ${{ github.event_name == 'push' && github.repository == 'pret/pokeheartgold' }}
+        uses: EndBug/add-and-commit@v9
+        with:
+          cwd: "./xmap"
+          add: "*.xMAP"
+          message: ${{ env.XMAP_COMMIT_MSG }}
