@@ -30,7 +30,7 @@ const store = {
   },
 };
 // device settings
-const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameRom: false },
+const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameWild: false },
   (() => { try { return JSON.parse(localStorage.getItem("sl_settings") || "{}"); } catch (e) { return {}; } })());
 function saveSettings() { try { localStorage.setItem("sl_settings", JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 
@@ -1664,7 +1664,7 @@ let soul = null;
 // of a whole ROM, and both players switch at once.
 function nextRun() {
   const used = Math.max(RUN.id, ...Object.values(RUN.roms || {}));
-  const same = settings.sameRom === true;
+  const same = settings.sameWild === true;
   const event = drawEvent();
   event.rules = { starterClause: settings.starterClause !== false, healsPerBadge: settings.healsPerBadge ?? 3 };
   // each player's last team haunts the other one
@@ -2032,7 +2032,7 @@ if (document.body.dataset.page === "spectate") {
   $("set-zone").checked = settings.zoneRule;
   $("set-sound").checked = settings.lowHpSound;
   $("set-fs").value = settings.frameskip;
-  $("set-same").checked = settings.sameRom === true;
+  $("set-same").checked = settings.sameWild === true;
   $("set-starter").checked = settings.starterClause !== false;
   $("set-starter").onchange = () => { settings.starterClause = $("set-starter").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-heals").value = String(settings.healsPerBadge ?? 3);
@@ -2045,7 +2045,7 @@ if (document.body.dataset.page === "spectate") {
   for (const sel of document.querySelectorAll("#wheel-list select")) {
     sel.onchange = () => { settings.wheel = Object.assign(wheelSettings(), { [sel.dataset.ev]: sel.value }); saveSettings(); };
   }
-  $("set-same").onchange = () => { settings.sameRom = $("set-same").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
+  $("set-same").onchange = () => { settings.sameWild = $("set-same").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-exp").onchange = () => { settings.expPercent = Number($("set-exp").value); saveSaveSettings(); };
   $("set-zone").onchange = () => { settings.zoneRule = $("set-zone").checked; saveSaveSettings(); };
   $("set-sound").onchange = () => { settings.lowHpSound = $("set-sound").checked; saveSaveSettings(); };

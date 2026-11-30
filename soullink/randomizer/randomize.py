@@ -218,7 +218,7 @@ def area_mapper(dex, picker, args):
         num = dex.num(const)
         if num is None:
             return const
-        if num not in mapping:
+        if True:  # every encounter slot gets its own species (more variety per area)
             if args.wild_legendaries:
                 choices = [n for n in LEGENDARY_DEX if n not in used] or list(LEGENDARY_DEX)
                 new = picker.rng.choice(sorted(choices))
@@ -226,9 +226,8 @@ def area_mapper(dex, picker, args):
                 new = picker.similar(num, 0.20, exclude=used)
             else:
                 new = picker.any(exclude=used)
-            mapping[num] = new
             used.add(new)
-        return dex.const(mapping[num])
+            return dex.const(new)
     return fn
 
 
