@@ -17,6 +17,14 @@
 #include "roamer.h"
 #include "constants/items.h"
 #include "unk_02062108.h"
+#include "bag.h"
+#include "battle/battle_setup.h"
+#include "constants/battle.h"
+#include "heap.h"
+#include "igt.h"
+#include "pokedex.h"
+#include "script_manager.h"
+#include "use_item_on_mon.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
 // script can find the block before the overworld is even loaded.
@@ -213,6 +221,19 @@ static void UpdatePartySummary(Party *party) {
         out->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
         out->hp = GetMonData(mon, MON_DATA_HP, NULL);
         out->maxHp = GetMonData(mon, MON_DATA_MAX_HP, NULL);
+
+        SoulLinkMonDetail *det = &gSoulLink.details[i];
+        det->ivs = 0;
+        for (int k = 0; k < 6; k++) {
+            det->ivs |= (GetMonData(mon, MON_DATA_HP_IV + k, NULL) & 31) << (5 * k);
+        }
+        for (int k = 0; k < 4; k++) {
+            det->moves[k] = GetMonData(mon, MON_DATA_MOVE1 + k, NULL);
+        }
+        det->heldItem = GetMonData(mon, MON_DATA_HELD_ITEM, NULL);
+        det->nature = GetMonNature(mon);
+        det->ability = GetMonData(mon, MON_DATA_ABILITY, NULL);
+        det->status = GetMonData(mon, MON_DATA_STATUS, NULL);
     }
 }
 
@@ -341,6 +362,106 @@ static void ApplyRepelRequest(SaveData *saveData) {
 }
 
 // ---------------------------------------------------------------------------
+// Nuzlocke area rule: only the first encounter of each area can be caught.
+// Dupes clause: a species already caught doesn't use the area up and can't be
+// caught. Shiny clause: shinies can always be caught.
+// ---------------------------------------------------------------------------
+
+static BOOL PlayerHasPokeBalls(SaveData *saveData) {
+    Bag *bag = Save_Bag_Get(saveData);
+    for (u16 item = ITEM_MASTER_BALL; item <= ITEM_CHERISH_BALL; item++) {
+        if (Bag_HasItem(bag, item, 1, HEAP_ID_FIELD2)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+void SoulLink_OnBattleStart(BattleSetup *setup) {
+    gSoulLink.inBattle = TRUE;
+    gSoulLink.catchBlocked = SOULLINK_CATCH_OK;
+
+    if (setup->battleType & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK | BATTLE_TYPE_SAFARI | BATTLE_TYPE_PAL_PARK
+                             | BATTLE_TYPE_TUTORIAL | BATTLE_TYPE_BUG_CONTEST | BATTLE_TYPE_FRONTIER)) {
+        return;
+    }
+    if (gSoulLink.options & SOULLINK_OPT_NO_ZONE_RULE || setup->mapSection >= SOULLINK_ZONE_COUNT) {
+        return;
+    }
+    SaveData *saveData = SaveData_Get();
+    Pokemon *wild = Party_GetMonByIndex(setup->party[BATTLER_ENEMY], 0);
+    if (wild == NULL || MonIsShiny(wild) || !PlayerHasPokeBalls(saveData)) {
+        return;
+    }
+    SaveVarsFlags *flags = Save_VarsFlags_Get(saveData);
+    u16 flag = SOULLINK_ZONE_FLAG_BASE + setup->mapSection;
+    if (Save_VarsFlags_CheckFlagInArray(flags, flag)) {
+        gSoulLink.catchBlocked = SOULLINK_CATCH_ZONE_USED;
+        return;
+    }
+    if (Pokedex_CheckMonCaughtFlag(Save_Pokedex_Get(saveData), GetMonData(wild, MON_DATA_SPECIES, NULL))) {
+        gSoulLink.catchBlocked = SOULLINK_CATCH_DUPE;
+        return;
+    }
+    Save_VarsFlags_SetFlagInArray(flags, flag);
+}
+
+BOOL SoulLink_IsCatchBlocked(void) {
+    return gSoulLink.catchBlocked != SOULLINK_CATCH_OK;
+}
+
+u32 SoulLink_ApplyExpMultiplier(u32 exp) {
+    if (gSoulLink.expPercent == 0 || gSoulLink.expPercent == 100) {
+        return exp;
+    }
+    return exp * gSoulLink.expPercent / 100;
+}
+
+// ---------------------------------------------------------------------------
+// Commands from the web page and run statistics
+// ---------------------------------------------------------------------------
+
+static void RunCommand(FieldSystem *fieldSystem, Party *party) {
+    switch (gSoulLink.command) {
+    case SOULLINK_CMD_HEAL:
+        HealParty(party);
+        break;
+    case SOULLINK_CMD_PC:
+        StartMapSceneScript(fieldSystem, std_soullink_pc, NULL);
+        break;
+    case SOULLINK_CMD_RELEARN:
+        StartMapSceneScript(fieldSystem, std_soullink_relearn, NULL);
+        break;
+    default:
+        break;
+    }
+    gSoulLink.command = 0;
+    gSoulLink.commandDone++;
+}
+
+static void UpdateStats(SaveData *saveData) {
+    u16 beaten = 0;
+    for (u32 i = 1; i < 740; i++) {
+        if (TrainerFlagCheck(saveData, i)) {
+            beaten++;
+        }
+    }
+    gSoulLink.trainersBeaten = beaten;
+
+    SaveVarsFlags *flags = Save_VarsFlags_Get(saveData);
+    u16 zones = 0;
+    for (u16 i = 0; i < SOULLINK_ZONE_COUNT; i++) {
+        if (Save_VarsFlags_CheckFlagInArray(flags, SOULLINK_ZONE_FLAG_BASE + i)) {
+            zones++;
+        }
+    }
+    gSoulLink.zonesUsed = zones;
+
+    IGT *igt = Save_PlayerData_GetIGTAddr(saveData);
+    gSoulLink.playSeconds = GetIGTHours(igt) * 3600 + GetIGTMinutes(igt) * 60 + GetIGTSeconds(igt);
+}
+
+// ---------------------------------------------------------------------------
 // Main hook
 // ---------------------------------------------------------------------------
 
@@ -359,6 +480,15 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
     gSoulLink.levelCap = SoulLink_GetLevelCap();
     gSoulLink.badges = PlayerProfile_CountBadges(profile);
 
+    // Party summary also during battles (live HP for the partner's screen).
+    Party *party = SaveArray_Party_Get(saveData);
+    if ((gSoulLink.frame & 15) == 0) {
+        UpdatePartySummary(party);
+    }
+    if ((gSoulLink.frame & 127) == 0) {
+        UpdateStats(saveData);
+    }
+
     // Only touch the overworld while the field map is actually running.
     BOOL mapRunning = fieldSystem->processManager->parent != NULL && fieldSystem->runningFieldMap;
     if (!mapRunning || fieldSystem->location == NULL) {
@@ -368,14 +498,14 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
     // No field task (script, warp, menu...) -> the player is walking around freely.
     BOOL freeRoam = fieldSystem->taskman == NULL;
 
-    Party *party = SaveArray_Party_Get(saveData);
     ApplyRepelRequest(saveData);
     if (freeRoam) {
+        gSoulLink.inBattle = FALSE;
         ScanPartyForDeaths(party);
         ProcessKillQueue(saveData);
-    }
-    if ((gSoulLink.frame & 15) == 0) {
-        UpdatePartySummary(party);
+        if (gSoulLink.command != 0) {
+            RunCommand(fieldSystem, party);
+        }
     }
 
     UpdateSelfPosition(fieldSystem, freeRoam);

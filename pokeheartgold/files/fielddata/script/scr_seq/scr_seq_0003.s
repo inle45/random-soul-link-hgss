@@ -77,6 +77,8 @@
 	ScrDef scr_seq_0003_069
 	ScrDef scr_seq_0003_070
 	ScrDef scr_seq_0003_071
+	ScrDef scr_seq_0003_072
+	ScrDef scr_seq_0003_073
 	ScrDefEnd
 
 scr_seq_0003_002:
@@ -1787,3 +1789,93 @@ scr_seq_0003_064:
 	ReleaseAll
 	End
 	.balign 4, 0
+
+@ Soul Link: PC boxes from anywhere (button on the web page)
+scr_seq_0003_072:
+	LockAll
+	PlaySE SEQ_SE_DP_PC_LOGIN
+	BufferPlayersName 0
+	NPCMsg msg_0040_00035
+	Call _0B17
+	MenuExec
+	Switch VAR_SPECIAL_RESULT
+	Case 0, _SLPC0
+	Case 1, _SLPC1
+	Case 2, _SLPC2
+	Case 3, _SLPC3
+	CloseMsg
+	ReleaseAll
+	End
+
+_SLPC0:
+	CloseMsg
+	FadeScreen 6, 1, 0, RGB_BLACK
+	WaitFade
+	ScrCmd_158 0
+	RestoreOverworld
+	FadeScreen 6, 1, 1, RGB_BLACK
+	WaitFade
+	ReleaseAll
+	End
+
+_SLPC1:
+	CloseMsg
+	FadeScreen 6, 1, 0, RGB_BLACK
+	WaitFade
+	ScrCmd_158 1
+	RestoreOverworld
+	FadeScreen 6, 1, 1, RGB_BLACK
+	WaitFade
+	ReleaseAll
+	End
+
+_SLPC2:
+	CloseMsg
+	FadeScreen 6, 1, 0, RGB_BLACK
+	WaitFade
+	ScrCmd_158 2
+	RestoreOverworld
+	FadeScreen 6, 1, 1, RGB_BLACK
+	WaitFade
+	ReleaseAll
+	End
+
+_SLPC3:
+	CloseMsg
+	FadeScreen 6, 1, 0, RGB_BLACK
+	WaitFade
+	ScrCmd_158 3
+	RestoreOverworld
+	FadeScreen 6, 1, 1, RGB_BLACK
+	WaitFade
+	ReleaseAll
+	End
+
+@ Soul Link: free move relearner from anywhere (button on the web page)
+scr_seq_0003_073:
+	LockAll
+	FadeScreen 6, 1, 0, RGB_BLACK
+	WaitFade
+	PartySelectUI
+	GetPartySelection VAR_SPECIAL_x8005
+	RestoreOverworld
+	FadeScreen 6, 1, 1, RGB_BLACK
+	WaitFade
+	Compare VAR_SPECIAL_x8005, 255
+	GoToIfEq _SLRelearnEnd
+	GetPartyMonSpecies VAR_SPECIAL_x8005, VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 0
+	GoToIfEq _SLRelearnEnd
+	ScrCmd_466 VAR_SPECIAL_RESULT, VAR_SPECIAL_x8005
+	Compare VAR_SPECIAL_RESULT, 0
+	GoToIfEq _SLRelearnEnd
+	FadeScreen 6, 1, 0, RGB_BLACK
+	WaitFade
+	MoveRelearnerInit VAR_SPECIAL_x8005
+	MoveRelearnerGetResult VAR_SPECIAL_RESULT
+	RestoreOverworld
+	FadeScreen 6, 1, 1, RGB_BLACK
+	WaitFade
+_SLRelearnEnd:
+	ReleaseAll
+	End

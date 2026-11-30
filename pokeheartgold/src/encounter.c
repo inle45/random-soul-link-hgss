@@ -40,6 +40,7 @@
 #include "unk_02087E70.h"
 #include "unk_02092BE8.h"
 #include "use_item_on_mon.h"
+#include "soul_link.h"
 
 static BOOL Task_StartBattle(TaskManager *taskManager);
 static void CallTask_StartBattle(TaskManager *taskManager, BattleSetup *setup);
@@ -83,6 +84,7 @@ static void CallTask_StartBattle(TaskManager *taskManager, BattleSetup *setup) {
 }
 
 static Encounter *Encounter_New(BattleSetup *setup, s32 effect, s32 bgm, u32 *winFlag) {
+    SoulLink_OnBattleStart(setup);
     Encounter *encounter = Heap_AllocAtEnd(HEAP_ID_FIELD2, sizeof(Encounter));
     encounter->winFlag = winFlag;
     if (winFlag != NULL) {
@@ -295,6 +297,7 @@ void CallTask_020509F0(TaskManager *taskManager, BattleSetup *battleSetup, s32 e
 }
 
 static WildEncounter *WildEncounter_New(BattleSetup *setup, s32 effect, s32 bgm, u32 *winFlag) {
+    SoulLink_OnBattleStart(setup);
     WildEncounter *encounter = Heap_AllocAtEnd(HEAP_ID_FIELD2, sizeof(WildEncounter));
     encounter->winFlag = winFlag;
     if (winFlag != NULL) {

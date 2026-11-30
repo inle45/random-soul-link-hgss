@@ -16,7 +16,7 @@
 
 #define SOULLINK_MAGIC_0       0x4C554F53 // "SOUL"
 #define SOULLINK_MAGIC_1       0x314B4E4C // "LNK1"
-#define SOULLINK_LAYOUT_VER    1
+#define SOULLINK_LAYOUT_VER    2
 
 #define SOULLINK_DEATH_LOG_LEN 8
 #define SOULLINK_KILL_QUEUE    8
@@ -60,6 +60,34 @@ typedef struct SoulLinkPartyMon {
     u16 unused;      // +10
 } SoulLinkPartyMon; // size 12
 
+typedef struct SoulLinkMonDetail {
+    u32 ivs;         // +0  5 bits each: hp, atk, def, speed, spatk, spdef
+    u16 moves[4];    // +4
+    u16 heldItem;    // +12
+    u8 nature;       // +14
+    u8 ability;      // +15
+    u32 status;      // +16
+} SoulLinkMonDetail; // size 20
+
+#define SOULLINK_CMD_HEAL    1
+#define SOULLINK_CMD_PC      2
+#define SOULLINK_CMD_RELEARN 3
+
+#define SOULLINK_CATCH_OK        0
+#define SOULLINK_CATCH_ZONE_USED 1 // first encounter of this area already happened
+#define SOULLINK_CATCH_DUPE      2 // species already caught (dupes clause: search again)
+
+#define SOULLINK_OPT_NO_ZONE_RULE 1 // web option: disable the one-catch-per-area rule
+#define SOULLINK_OPT_ALWAYS_SHINY 2 // easter egg: every wild Pokémon is shiny
+
+// Unused event flags 0x850+ store "first encounter used" per map section.
+#define SOULLINK_ZONE_FLAG_BASE 0x850
+#define SOULLINK_ZONE_COUNT     240
+
+// Std scripts added to scr_seq_0003.s
+#define std_soullink_pc      2072
+#define std_soullink_relearn 2073
+
 typedef struct SoulLinkShared {
     u32 magic[2];                                  // 0x00
     u16 layoutVersion;                             // 0x08
@@ -76,9 +104,20 @@ typedef struct SoulLinkShared {
     u8 partyCount;                                 // 0x88
     u8 badges;                                     // 0x89
     u8 enabled;                                    // 0x8A lua sets to 1 once connected
-    u8 unused;                                     // 0x8B
+    u8 command;                                    // 0x8B web -> game: SOULLINK_CMD_*, cleared when done
     SoulLinkPartyMon party[PARTY_SIZE];            // 0x8C
-} SoulLinkShared; // size 0xD4
+    // --- layout version 2 -------------------------------------------------
+    SoulLinkMonDetail details[PARTY_SIZE];         // 0xD4 game -> web
+    u8 inBattle;                                   // 0x14C 1 during a battle
+    u8 catchBlocked;                               // 0x14D SOULLINK_CATCH_* for the current wild battle
+    u16 trainersBeaten;                            // 0x14E
+    u32 playSeconds;                               // 0x150
+    u16 zonesUsed;                                 // 0x154 areas whose encounter is used up
+    u8 expPercent;                                 // 0x156 web -> game: experience multiplier (100 = x1, 0 = default)
+    u8 options;                                    // 0x157 web -> game: SOULLINK_OPT_*
+    u8 commandDone;                                // 0x158 incremented after each command
+    u8 unused2[3];                                 // 0x159
+} SoulLinkShared; // size 0x15C
 
 extern SoulLinkShared gSoulLink;
 
@@ -99,5 +138,13 @@ void SoulLink_FieldControl(FieldSystem *fieldSystem);
 // Replaces GetMonData(mon, MON_DATA_LEVEL, NULL) for the Rare Candy: reports
 // MAX_LEVEL when the Pokémon already reached the level cap.
 u32 SoulLink_GetMonLevelForCandy(Pokemon *mon, int attr, void *dest);
+
+// Called when any battle starts (encounter.c). Applies the Nuzlocke area rule.
+struct BattleSetup;
+void SoulLink_OnBattleStart(struct BattleSetup *setup);
+// TRUE if Poké Balls must fail in the current battle.
+BOOL SoulLink_IsCatchBlocked(void);
+// Experience multiplier set from the web page (percent).
+u32 SoulLink_ApplyExpMultiplier(u32 exp);
 
 #endif // POKEHEARTGOLD_SOUL_LINK_H

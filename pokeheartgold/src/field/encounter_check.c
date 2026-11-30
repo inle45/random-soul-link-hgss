@@ -32,6 +32,7 @@
 #include "unk_02097268.h"
 #include "unk_02097F6C.h"
 #include "wild_encounter.h"
+#include "soul_link.h"
 
 #define ENCOUNTER_TYPE_LAND       0
 #define ENCOUNTER_TYPE_SURFING    1
@@ -822,6 +823,11 @@ static void generateWildShinyAndAddToParty(u16 species, u8 level, int battler, u
 static void generateWildNonShinyAndAddToParty(u16 species, u8 level, int battler, BOOL forceOnePerfectIV, EncounterGenState *encounterGen, Pokemon *leadMon, BattleSetup *battleSetup) {
     u8 monGender;
     u8 canCoerceGender;
+    // Soul Link easter egg: every wild Pokémon is shiny
+    if (gSoulLink.options & SOULLINK_OPT_ALWAYS_SHINY) {
+        generateWildShinyAndAddToParty(species, level, battler, PlayerProfile_GetTrainerID(Save_PlayerData_GetProfile(SaveData_Get())), encounterGen, leadMon, battleSetup);
+        return;
+    }
     Pokemon *wildMon = AllocMonZeroed(HEAP_ID_FIELD2);
     ZeroMonData(wildMon);
 

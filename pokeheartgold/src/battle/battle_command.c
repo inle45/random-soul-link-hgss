@@ -6076,6 +6076,8 @@ static void Task_GetExp(SysTask *task, void *inData) {
                 msg.id = msg_0197_00002;
             }
 
+            totalExp = SoulLink_ApplyExpMultiplier(totalExp);
+
             // Soul Link: catch-up. A Pokémon 5+ levels under the cap learns x3 faster.
             if (GetMonData(mon, MON_DATA_LEVEL, NULL) + 5 <= SoulLink_GetLevelCap()) {
                 totalExp *= 3;
@@ -7169,6 +7171,10 @@ static u32 BattleSystem_CalculateBallShakes(BattleSystem *bsys, BattleContext *c
 
     if (BattleSystem_GetBattleType(bsys) & (BATTLE_TYPE_PAL_PARK | BATTLE_TYPE_TUTORIAL)) {
         return BALL_SHAKE_MAX;
+    }
+    // Soul Link: Nuzlocke area rule / dupes clause -> the ball always fails
+    if (SoulLink_IsCatchBlocked()) {
+        return 0;
     }
     if (ctx->itemTemp == ITEM_SAFARI_BALL) {
         s32 normalCatchRate = GetMonBaseStat(ctx->battleMons[ctx->battlerIdTarget].species, BASE_CATCH_RATE);
