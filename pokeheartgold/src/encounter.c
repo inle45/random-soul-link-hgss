@@ -1,3 +1,5 @@
+#include "trainer_data.h"
+#include "constants/trainer_class.h"
 #include "encounter.h"
 
 #include "global.h"
@@ -102,6 +104,7 @@ static void Encounter_Delete(Encounter *encounter) {
 }
 
 static BOOL Encounter_GetResult(Encounter *encounter, FieldSystem *fieldSystem) {
+    SoulLink_AfterBattle(fieldSystem); // Soul Link: record deaths before a blackout heals the party
     if (encounter->winFlag != NULL) {
         *(encounter->winFlag) = encounter->setup->winFlag;
     }
@@ -889,4 +892,77 @@ static void sub_02051660(FieldSystem *fieldSystem, BattleSetup *setup) {
             GameStats_AddScore(Save_GameStats_Get(fieldSystem->saveData), SCORE_EVENT_MON_CAUGHT_NATIONAL);
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Soul Link: ghost battle against the partner's last team
+// ---------------------------------------------------------------------------
+
+static u32 sSoulLinkGhostWin;
+
+static BOOL Task_SoulLinkGhost(TaskManager *taskManager) {
+    u32 *state = TaskManager_GetStatePtr(taskManager);
+    switch (*state) {
+    case 0:
+        (*state)++;
+        return FALSE;
+    case 1:
+        gSoulLink.ghostResult = IsBattleResultWin(sSoulLinkGhostWin) ? 1 : 2;
+        if (gSoulLink.ghostResult == 2) {
+            CallTask_Blackout(taskManager);
+            (*state)++;
+            return FALSE;
+        }
+        return TRUE;
+    default:
+        return TRUE;
+    }
+}
+
+void SoulLink_StartGhostBattle(FieldSystem *fieldSystem) {
+    BattleSetup *setup = BattleSetup_New(HEAP_ID_FIELD2, BATTLE_TYPE_TRAINER);
+    BattleSetup_InitFromFieldSystem(setup, fieldSystem);
+
+    Trainer *trainer = &setup->trainer[BATTLER_ENEMY];
+    MI_CpuFill8(trainer, 0, sizeof(Trainer));
+    trainer->data.trainerClass = gSoulLink.ghostGender ? TRAINERCLASS_PKMN_TRAINER_LYRA : TRAINERCLASS_PKMN_TRAINER_ETHAN;
+    trainer->data.aiFlags = 7;
+    for (int i = 0; i < PLAYER_NAME_LENGTH + 1; i++) {
+        trainer->name[i] = i < 8 ? gSoulLink.ghostName[i] : EOS;
+    }
+    trainer->name[PLAYER_NAME_LENGTH] = EOS;
+
+    u32 cap = SoulLink_GetLevelCap();
+    Pokemon *mon = AllocMonZeroed(HEAP_ID_FIELD2);
+    int count = 0;
+    for (int i = 0; i < gSoulLink.ghostCount && i < PARTY_SIZE; i++) {
+        MI_CpuCopy8(gSoulLink.ghostIn + i * SOULLINK_MON_SIZE, mon, SOULLINK_MON_SIZE);
+        u32 species = GetMonData(mon, MON_DATA_SPECIES, NULL);
+        if (species == SPECIES_NONE || species > SPECIES_ARCEUS || GetMonData(mon, MON_DATA_CHECKSUM_FAILED, NULL)
+            || GetMonData(mon, MON_DATA_IS_EGG, NULL)) {
+            continue;
+        }
+        u8 markings = 0;
+        SetMonData(mon, MON_DATA_MARKINGS, &markings);
+        if (GetMonData(mon, MON_DATA_LEVEL, NULL) > cap) { // a ghost never beats the level cap
+            u32 exp = GetMonExpBySpeciesAndLevel(species, cap);
+            SetMonData(mon, MON_DATA_EXPERIENCE, &exp);
+        }
+        CalcMonLevelAndStats(mon);
+        u32 hp = GetMonData(mon, MON_DATA_MAX_HP, NULL), status = 0;
+        SetMonData(mon, MON_DATA_HP, &hp);
+        SetMonData(mon, MON_DATA_STATUS, &status);
+        Party_AddMon(setup->party[BATTLER_ENEMY], mon);
+        count++;
+    }
+    Heap_Free(mon);
+    trainer->data.npoke = count;
+    if (count == 0) {
+        BattleSetup_Delete(setup);
+        gSoulLink.ghostResult = 1;
+        return;
+    }
+
+    TaskManager *task = FieldSystem_CreateTask(fieldSystem, Task_SoulLinkGhost, NULL);
+    CallTask_StartEncounter(task, setup, BattleSetup_GetWildTransitionEffect(setup), BattleSetup_GetWildBattleMusic(setup), &sSoulLinkGhostWin);
 }

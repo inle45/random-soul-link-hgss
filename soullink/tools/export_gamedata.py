@@ -32,6 +32,18 @@ def title(name):
     return " ".join(w.capitalize() for w in name.split(" ")) if name.isupper() else name
 
 
+def map_positions(headers, mapsecs):
+    """map section -> [x, y] on the Pokégear town map (live map of the spectator page)."""
+    pos = {}
+    for m in re.finditer(r"\[(MAP_\w+)\]\s*=\s*\{(.*?)\n\s*\},", headers, re.S):
+        sec = re.search(r"\.mapsec\s*=\s*(MAPSEC_\w+)", m.group(2))
+        x = re.search(r"\.worldMapX\s*=\s*(\d+)", m.group(2))
+        y = re.search(r"\.worldMapY\s*=\s*(\d+)", m.group(2))
+        if sec and x and y and sec.group(1) in mapsecs and (int(x.group(1)) or int(y.group(1))):
+            pos.setdefault(mapsecs[sec.group(1)], [int(x.group(1)), int(y.group(1))])
+    return pos
+
+
 def main():
     species_names = messages("msg_0237")
     mapsec_names = messages("msg_0279")
@@ -54,6 +66,7 @@ def main():
         "species": {i: title(species_names[i]) for i in range(1, 494)},
         "mapsecs": {i: n for i, n in enumerate(mapsec_names)},
         "maps": map_to_mapsec,
+        "mapPos": map_positions(headers, mapsecs),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=False) + "\n", encoding="utf-8")

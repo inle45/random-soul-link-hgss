@@ -16,7 +16,7 @@
 
 #define SOULLINK_MAGIC_0       0x4C554F53 // "SOUL"
 #define SOULLINK_MAGIC_1       0x314B4E4C // "LNK1"
-#define SOULLINK_LAYOUT_VER    6
+#define SOULLINK_LAYOUT_VER    7
 
 #define SOULLINK_DEATH_LOG_LEN 8
 #define SOULLINK_KILL_QUEUE    8
@@ -109,6 +109,7 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CMD_RELEARN 3
 #define SOULLINK_CMD_TRADE_EXPORT 4 // copy party[tradeSlot] to tradeOut
 #define SOULLINK_CMD_TRADE_IMPORT 5 // replace party[tradeSlot] with tradeIn (becomes the player's own)
+#define SOULLINK_CMD_GHOST        6 // battle the partner's ghost team (ghostIn)
 
 #define SOULLINK_MON_SIZE 0xEC // sizeof(Pokemon)
 
@@ -172,7 +173,15 @@ typedef struct SoulLinkShared {
     // --- layout version 4 -------------------------------------------------
     u8 caught[64];                                 // 0x338 game -> web: Pokédex caught flags, bit n = species n
     u8 partnerCaught[64];                          // 0x378 web -> game: the partner's flags (dupes clause)
-} SoulLinkShared; // size 0x3B8
+    // --- layout version 7 -------------------------------------------------
+    u8 teamOut[PARTY_SIZE * SOULLINK_MON_SIZE];    // 0x3B8 game -> web: copy of the party (ghost of this run)
+    u8 ghostIn[PARTY_SIZE * SOULLINK_MON_SIZE];    // 0x940 web -> game: the partner's ghost team
+    u16 ghostName[8];                              // 0xEC8 web -> game: ghost trainer name (game charset)
+    u8 ghostCount;                                 // 0xED8 web -> game
+    u8 ghostGender;                                // 0xED9 web -> game
+    u8 ghostResult;                                // 0xEDA game -> web: 1 won, 2 lost
+    u8 unused4;                                    // 0xEDB
+} SoulLinkShared; // size 0xEDC
 
 extern SoulLinkShared gSoulLink;
 
@@ -199,6 +208,12 @@ struct BattleSetup;
 void SoulLink_OnBattleStart(struct BattleSetup *setup);
 // TRUE if Poké Balls must fail in the current battle.
 BOOL SoulLink_IsCatchBlocked(void);
+// Nuzlocke: dead Pokémon stay at 0 HP (no healing, no revive).
+BOOL SoulLink_MonIsDead(Pokemon *mon);
+// Right after any battle (encounter.c), before a blackout heals the party.
+void SoulLink_AfterBattle(FieldSystem *fieldSystem);
+// Ghost battle against the partner's last team (encounter.c).
+void SoulLink_StartGhostBattle(FieldSystem *fieldSystem);
 // Trainer Pokémon level with the run event's percentage (trainer_data.c).
 u32 SoulLink_TrainerLevel(u32 level);
 // Starter clause (choose_starter_app.c): TRUE if the partner already has it.

@@ -230,6 +230,15 @@ static void ScanPartyForDeaths(Party *party) {
     }
 }
 
+BOOL SoulLink_MonIsDead(Pokemon *mon) {
+    return BoxMonIsDead(Mon_GetBoxMon(mon));
+}
+
+void SoulLink_AfterBattle(FieldSystem *fieldSystem) {
+    ScanPartyForDeaths(SaveArray_Party_Get(fieldSystem->saveData));
+    gSoulLink.inBattle = FALSE;
+}
+
 // The partner's Pokémon met at `location` died: kill ours (party and PC).
 // Killed Pokémon are marked dead directly so they are NOT reported back.
 static void KillLinkedMons(SaveData *saveData, u16 location) {
@@ -565,6 +574,12 @@ static void RunCommand(FieldSystem *fieldSystem, Party *party) {
     case SOULLINK_CMD_HEAL:
         HealParty(party);
         break;
+    case SOULLINK_CMD_GHOST:
+        if (gSoulLink.ghostCount > 0 && gSoulLink.ghostCount <= PARTY_SIZE) {
+            gSoulLink.ghostResult = 0;
+            SoulLink_StartGhostBattle(fieldSystem);
+        }
+        break;
     case SOULLINK_CMD_PC:
         StartMapSceneScript(fieldSystem, std_soullink_pc, NULL);
         break;
@@ -636,6 +651,16 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
     }
     if ((gSoulLink.frame & 127) == 0) {
         UpdateStats(saveData);
+    }
+    if ((gSoulLink.frame & 63) == 0 && !gSoulLink.inBattle) {
+        int n = Party_GetCount(party);
+        for (int i = 0; i < PARTY_SIZE; i++) {
+            if (i < n) {
+                MI_CpuCopy8(Party_GetMonByIndex(party, i), gSoulLink.teamOut + i * SOULLINK_MON_SIZE, SOULLINK_MON_SIZE);
+            } else {
+                MI_CpuFill8(gSoulLink.teamOut + i * SOULLINK_MON_SIZE, 0, SOULLINK_MON_SIZE);
+            }
+        }
     }
 
     // Only touch the overworld while the field map is actually running.

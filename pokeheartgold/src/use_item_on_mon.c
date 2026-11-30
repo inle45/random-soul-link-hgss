@@ -59,7 +59,7 @@ BOOL CanUseItemOnPokemon(Pokemon *mon, u16 itemID, s32 moveIdx, enum HeapID heap
 
     u32 hp = GetMonData(mon, MON_DATA_HP, NULL);
     if ((GetItemAttr_PreloadedItemData(itemData, ITEMATTR_REVIVE) || GetItemAttr_PreloadedItemData(itemData, ITEMATTR_REVIVE_ALL)) && !GetItemAttr_PreloadedItemData(itemData, ITEMATTR_LEVEL_UP)) {
-        if (hp == 0) {
+        if (hp == 0 && !SoulLink_MonIsDead(mon)) { // Soul Link: no revive for the dead
             Heap_Free(itemData);
             return TRUE;
         }
@@ -656,7 +656,7 @@ void HealParty(Party *party) {
     int partyCount = Party_GetCount(party);
     for (i = 0; i < partyCount; i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
-        if (GetMonData(mon, MON_DATA_SPECIES_EXISTS, NULL)) {
+        if (GetMonData(mon, MON_DATA_SPECIES_EXISTS, NULL) && !SoulLink_MonIsDead(mon)) { // Soul Link: the dead stay dead
             u32 sp8 = GetMonData(mon, MON_DATA_MAX_HP, NULL);
             SetMonData(mon, MON_DATA_HP, &sp8);
 

@@ -375,14 +375,14 @@ const O = {
   details: 0xd4, inBattle: 0x14c, catchBlocked: 0x14d, trainersBeaten: 0x14e, playSeconds: 0x150,
   zonesUsed: 0x154, expPercent: 0x156, options: 0x157, commandDone: 0x158,
 };
-const BLOCK_SIZE = 0x3b8;
-const LAYOUT_VERSION = 6;
+const BLOCK_SIZE = 0xedc;
+const LAYOUT_VERSION = 7;
 const CAUGHT = { mine: 0x338, partner: 0x378, size: 64 };
 const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, max: 3 };
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
 const F_DEAD = 1, F_EGG = 2, F_BONUS = 4; // party flags
 const linkOf = (m) => (m.link !== undefined && m.link !== 0 ? m.link : m.metLoc);
-const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5 };
+const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5, ghost: 6 };
 
 // current run (shared by both players through the cloud).
 // roms: pool entry (docs/patches/manifest.json "pool") used by each player.
@@ -412,6 +412,7 @@ class SoulLink {
     this.heals = store.get("heals", { badges: 0, used: 0 });
     this.partnerMeta = null;
     this.lowWatch = {};
+    this.streamer = new Streamer(this);
     this.myParty = [];
     this.lastStateSent = "";
     this.lastStateTime = 0;
@@ -610,7 +611,7 @@ class SoulLink {
     const pkey = JSON.stringify([party, details, this.stats, this.myCaught]);
     if (pkey !== this.lastPartySent || now - this.lastPartyTime > (inBattle ? 1500 : 20000)) {
       if (this.net.send({ t: "party", from: this.me, mons: party, details, stats: this.stats, caught: this.myCaught, run: RUN.id,
-        meta: meta.summary(), bets: this.bets.filter((x) => x.by === this.me) })) {
+        meta: meta.summary(), bets: this.bets.filter((x) => x.by === this.me), ev: eventText(RUN.event) })) {
         this.lastPartySent = pkey;
         this.lastPartyTime = now;
       }
@@ -641,6 +642,8 @@ class SoulLink {
     this.store.set("pendingKills", this.pendingKills);
 
     if (r8(O.catchBlocked) === 3 && inBattle) unlock("dupe");
+    this.ghostStep(dv, b, now, state, inBattle);
+    this.streamer.tick();
     this.watchSurvivor(party, inBattle);
     if (now - (this.lastSlow || 0) > 2000) {
       this.lastSlow = now;
@@ -654,6 +657,15 @@ class SoulLink {
 
   onMessage(m) {
     if (!m || m.from === this.me) return;
+    if (m.to) { // stream signaling (spectators)
+      if (m.to === this.me) this.streamer.onMessage(m).catch((e) => console.error(e));
+      return;
+    }
+    if (m.t === "ghost") {
+      if (m.ghost && m.ghost.from) store.set("ghost_" + m.ghost.from, m.ghost);
+      return;
+    }
+    if (String(m.from).startsWith("spec-")) return;
     this.partnerName = m.from;
     this.partnerSeen = Date.now();
     if (m.t === "state") {
@@ -729,6 +741,38 @@ class SoulLink {
   }
 
   alive() { return this.myParty.filter((m) => !(m.flags & (F_DEAD | F_EGG))); }
+
+  // The partner's ghost waits where their last run ended.
+  myGhost() { return RUN.event && RUN.event.ghosts ? RUN.event.ghosts[this.me] : null; }
+  ghostStep(dv, b, now, state, inBattle) {
+    const g = this.myGhost();
+    if (!g || g.mapsec == null || this.store.get("ghostDone", false)) return;
+    if (this.ghost) {
+      const res = dv.getUint8(b + GHOST.result);
+      if (this.ghost.sent && res) {
+        this.store.set("ghostDone", res);
+        if (res === 1) { toast(`👻 Tu as vaincu le fantôme de ${g.from} !`); unlock("exorcist"); }
+        else { toast(`👻 Le fantôme de ${g.from} t’a terrassé…`, true); unlock("haunted"); }
+        this.ghost = null;
+      } else if (!this.ghost.sent && now >= this.ghost.at && dv.getUint8(b + O.command) === 0 && state.visible) {
+        const team = b64ToU8(g.team);
+        new Uint8Array(dv.buffer, b + GHOST.in, team.length).set(team);
+        const name = encodeName(g.from);
+        for (let i = 0; i < 8; i++) dv.setUint16(b + GHOST.name + 2 * i, i < name.length ? name[i] : 0xffff, true);
+        dv.setUint8(b + GHOST.count, g.count);
+        dv.setUint8(b + GHOST.gender, 0);
+        dv.setUint8(b + GHOST.result, 0);
+        dv.setUint8(b + O.command, CMD.ghost);
+        this.ghost.sent = true;
+      }
+      return;
+    }
+    if (!state.visible || inBattle || !this.alive().length || GD.maps[state.map] !== g.mapsec) return;
+    this.ghost = { at: now + 3000, sent: false };
+    overlay(`<div class="fx-big">👻</div><div class="fx-title">Le fantôme de ${esc(g.from)} te défie !</div>
+      <div class="mute">Son équipe de la run ${g.run} : ${g.species.map((n) => esc(speciesName(n))).join(", ")}</div>`, "fx-dark", 3000);
+    playNotes([[196, 0.3], [185, 0.3], [175, 0.3], [165, 0.8]], "sine", 0.1);
+  }
   myDeaths() { return this.graves.filter((g) => g.player === this.me).length; }
   deathsOf(who) {
     return who === this.me ? this.myDeaths() : Math.max((this.partnerStats || {}).deaths || 0, this.graves.filter((g) => g.player === who).length);
@@ -928,6 +972,11 @@ class SoulLink {
     SFX.gameover();
     vibrate([500, 200, 500, 200, 1000]);
     $("end").classList.add("gameover");
+    try {
+      const ghost = makeGhost(this, this.dv());
+      store.set("ghost_" + this.me, ghost);
+      this.net.send({ t: "ghost", from: this.me, ghost });
+    } catch (e) { console.error(e); }
     if (!fromPartner) this.net.send({ t: "runLost", from: this.me, reason });
     if (window.cloud) window.cloud.report(this.summary());
     const me = this.summary(), them = this.partnerStats || {};
@@ -967,6 +1016,8 @@ class SoulLink {
     $("panel-info").textContent = runLabel() + " · " + eventText(RUN.event)
       + ` · soins à distance : ${this.healsLeft() === Infinity ? "illimités" : this.healsLeft() + " avant le prochain badge"}`
       + (runEffects().starterClause ? " · clause du starter" : "")
+      + (this.myGhost() ? ` · 👻 fantôme de ${this.myGhost().from} : ${mapsecName(this.myGhost().mapsec)}`
+        + (this.store.get("ghostDone", 0) === 1 ? " (vaincu)" : this.store.get("ghostDone", 0) ? " (perdu)" : " (rôde encore)") : "")
       + (RUN.same !== false ? " · même ROM pour les deux" : " · ROM différentes")
       + (info ? ` · graine « ${info.seed} »` : "")
       + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
@@ -1311,6 +1362,8 @@ const ACHIEVEMENTS = [
   { id: "survivor", hidden: true, name: "Sur le fil", desc: "Un Pokémon à moins de 10 % de PV survit au combat." },
   { id: "too_slow", hidden: true, name: "Trop lent", desc: "Vouloir un starter que l’autre a déjà pris." },
   { id: "dupe", hidden: true, name: "Chasse gardée", desc: "Tomber sur un Pokémon que l’autre a déjà." },
+  { id: "exorcist", hidden: true, name: "Exorciste", desc: "Vaincre le fantôme de l’autre." },
+  { id: "haunted", hidden: true, name: "Hanté", desc: "Se faire battre par le fantôme de l’autre." },
   { id: "overconfident", hidden: true, name: "Excès de confiance", desc: "Parier 0 mort sur toi et en perdre 2 ou plus." },
 ];
 
@@ -1360,10 +1413,101 @@ function renderBets(s) {
 }
 
 // ---------------------------------------------------------------------------
+// Live stream of the game screen to the spectator page (WebRTC, read-only).
+// Signaling goes through the same realtime channel. If no direct connection
+// can be made (some mobile networks), the spectator gets 1 image per second.
+// ---------------------------------------------------------------------------
+
+const RTC_CONFIG = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+
+class Streamer {
+  constructor(soul) {
+    this.soul = soul;
+    this.peers = {};      // spectator id -> RTCPeerConnection
+    this.snapUntil = {};  // spectator id -> time until which images are sent
+    this.stream = null;
+  }
+  canvas() { return document.querySelector("#game canvas"); }
+  getStream() {
+    if (this.stream && this.stream.getVideoTracks().some((t) => t.readyState === "live")) return this.stream;
+    const c = this.canvas();
+    this.stream = c && c.captureStream ? c.captureStream(20) : null;
+    return this.stream;
+  }
+  send(m) { this.soul.net.send({ from: this.soul.me, ...m }); }
+
+  async onMessage(m) {
+    if (m.to !== this.soul.me) return;
+    if (m.t === "watch") await this.offer(m.from);
+    else if (m.t === "rtc-answer" && this.peers[m.from]) await this.peers[m.from].setRemoteDescription(m.sdp).catch(() => {});
+    else if (m.t === "rtc-ice" && this.peers[m.from]) await this.peers[m.from].addIceCandidate(m.c).catch(() => {});
+    else if (m.t === "snapReq") this.snapUntil[m.from] = Date.now() + 15000;
+  }
+
+  async offer(id) {
+    const old = this.peers[id];
+    if (old && ["connected", "connecting", "new"].includes(old.connectionState) && Date.now() - old.created < 20000) return;
+    if (old) old.close();
+    const stream = this.getStream();
+    if (!stream || typeof RTCPeerConnection === "undefined") return;
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+    pc.created = Date.now();
+    this.peers[id] = pc;
+    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: "rtc-ice", to: id, c: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => {
+      if (["failed", "closed"].includes(pc.connectionState)) { pc.close(); if (this.peers[id] === pc) delete this.peers[id]; }
+    };
+    await pc.setLocalDescription(await pc.createOffer());
+    this.send({ t: "rtc-offer", to: id, sdp: pc.localDescription.toJSON() });
+  }
+
+  // fallback: a small JPEG per second to spectators without video
+  tick() {
+    const now = Date.now();
+    const ids = Object.keys(this.snapUntil).filter((id) => this.snapUntil[id] > now);
+    if (!ids.length || now - (this.lastSnap || 0) < 1000) return;
+    this.lastSnap = now;
+    const stream = this.getStream();
+    if (!stream) return;
+    if (!this.video) {
+      this.video = document.createElement("video");
+      this.video.muted = true; this.video.playsInline = true;
+      this.video.srcObject = stream;
+      this.video.play().catch(() => {});
+      this.snapCanvas = document.createElement("canvas");
+    }
+    const v = this.video;
+    if (!v.videoWidth) return;
+    const scale = 240 / v.videoWidth;
+    this.snapCanvas.width = 240; this.snapCanvas.height = Math.round(v.videoHeight * scale);
+    this.snapCanvas.getContext("2d").drawImage(v, 0, 0, this.snapCanvas.width, this.snapCanvas.height);
+    this.send({ t: "snap", to: "spectators", img: this.snapCanvas.toDataURL("image/jpeg", 0.55), state: this.soul.myState || null });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ghosts: when a run is lost, each player's team becomes a ghost trainer in
+// the partner's next run, waiting where the run ended.
+// ---------------------------------------------------------------------------
+
+const GHOST = { team: 0x3b8, in: 0x940, name: 0xec8, count: 0xed8, gender: 0xed9, result: 0xeda };
+
+function makeGhost(s, dv) {
+  const team = new Uint8Array(dv.buffer, s.base + GHOST.team, PARTY_MONS * TRADE.size).slice();
+  const map = s.myState && s.myState.map;
+  return {
+    from: s.me, run: RUN.id, team: u8ToB64(team), count: Math.min(6, s.myParty.length),
+    species: s.myParty.map((m) => m.species), mapsec: map ? GD.maps[map] : null, time: Date.now(),
+  };
+}
+const PARTY_MONS = 6;
+
+// ---------------------------------------------------------------------------
 // Accounts + cloud sync (Supabase RPCs protected by the player's code)
 // ---------------------------------------------------------------------------
 
-const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty", "trades", "bets", "heals"];
+const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty", "trades", "bets", "heals", "ghostDone"];
 
 function u8ToB64(u8) {
   let s = "";
@@ -1510,6 +1654,14 @@ function nextRun() {
   const same = settings.sameRom !== false;
   const event = drawEvent();
   event.rules = { starterClause: settings.starterClause !== false, healsPerBadge: settings.healsPerBadge ?? 3 };
+  // each player's last team haunts the other one
+  const ghosts = {};
+  manifest.players.forEach((p) => {
+    const other = manifest.players.find((q) => q !== p);
+    const g = store.get("ghost_" + other, null);
+    if (g && g.run === RUN.id && g.mapsec != null && g.count) ghosts[p] = g;
+  });
+  if (Object.keys(ghosts).length) event.ghosts = ghosts;
   // pool entries after the last used one, of the right kind (legendaries or not), wrapping around
   const pool = manifest.pool.slice().sort((a, b) => a.id - b.id);
   const wantLegend = event.ids.includes("legend");
@@ -1711,33 +1863,129 @@ async function boot() {
 async function spectate() {
   manifest = await (await fetch("patches/manifest.json", { cache: "no-store" })).json();
   GD = await (await fetch("data/gamedata.json")).json();
+  const me = "spec-" + Math.random().toString(36).slice(2, 8);
+  const COLORS = ["#4ea8ff", "#ff9f43"];
   const players = {};
   const graves = [];
-  for (const name of manifest.players) players[name] = { party: [], details: [], stats: {}, state: null, seen: 0 };
-  const render = () => {
-    $("spec-grid").innerHTML = manifest.players.map((name) => {
-      const p = players[name];
-      const online = Date.now() - p.seen < 6000;
-      const where = p.state && p.state.map ? mapName(p.state.map) : "—";
-      return `<div class="card"><div class="mute">${online ? "🟢 en ligne" : "⚫ hors ligne"} · ${esc(where)}</div>`
-        + renderTeam(name, p.party, p.details, p.stats) + "</div>";
-    }).join("");
-    $("spec-pairs").innerHTML = renderPairs(manifest.players, manifest.players.map((n) => players[n].party), graves);
-    $("spec-graves").innerHTML = renderGraves(graves);
-  };
+  manifest.players.forEach((name, i) => {
+    players[name] = { party: [], details: [], stats: {}, state: null, seen: 0, color: COLORS[i % 2], pc: null, video: false, lastWatch: 0, ev: "" };
+  });
+
+  // cards with the live screen of each player
+  $("spec-screens").innerHTML = manifest.players.map((name) => `<div class="card screen-card">
+      <div class="row1"><span class="dot" style="background:${players[name].color}"></span><b>${esc(name)}</b>
+        <span class="mute small" id="where-${name}"></span><span class="mute small" style="margin-left:auto" id="live-${name}">⚫ hors ligne</span></div>
+      <div class="screen"><video id="video-${name}" autoplay playsinline muted></video><img id="img-${name}" class="hidden" alt="">
+        <div class="mute screen-wait" id="wait-${name}">En attente de l’écran…</div></div>
+      <div id="team-${name}" class="mini-team"></div></div>`).join("");
+
   const T = CONFIG.transport === "local" ? LocalTransport : SupabaseTransport;
-  new T("spectator", (m) => {
+  const net = new T(me, (m) => onMessage(m));
+  const send = (m) => net.send({ from: me, ...m });
+
+  async function connect(name) {
+    const p = players[name];
+    if (p.pc) p.pc.close();
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+    p.pc = pc;
+    pc.ontrack = (e) => {
+      const v = $("video-" + name);
+      v.srcObject = e.streams[0];
+      v.play().catch(() => {});
+      p.video = true;
+      $("img-" + name).classList.add("hidden");
+      v.classList.remove("hidden");
+      $("wait-" + name).classList.add("hidden");
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) send({ t: "rtc-ice", to: name, c: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(pc.connectionState)) p.video = false; };
+    return pc;
+  }
+
+  async function onMessage(m) {
     const p = players[m.from];
     if (!p) return;
     p.seen = Date.now();
     if (m.t === "state") p.state = m;
-    if (m.t === "party") { p.party = m.mons || []; p.details = m.details || []; p.stats = m.stats || {}; }
-    if (m.t === "death" && !graves.some((g) => g.id === m.id && g.player === m.from)) {
+    else if (m.t === "party") { p.party = m.mons || []; p.details = m.details || []; p.stats = m.stats || {}; p.ev = m.ev || ""; }
+    else if (m.t === "death" && !graves.some((g) => g.id === m.id && g.player === m.from)) {
       graves.push({ player: m.from, id: m.id, metLoc: m.metLoc, species: m.species, time: Date.now() });
+    } else if (m.t === "rtc-offer" && m.to === me) {
+      const pc = await connect(m.from);
+      await pc.setRemoteDescription(m.sdp);
+      await pc.setLocalDescription(await pc.createAnswer());
+      send({ t: "rtc-answer", to: m.from, sdp: pc.localDescription.toJSON() });
+    } else if (m.t === "rtc-ice" && m.to === me && p.pc) {
+      await p.pc.addIceCandidate(m.c).catch(() => {});
+    } else if (m.t === "snap" && !p.video) {
+      const img = $("img-" + m.from);
+      img.src = m.img;
+      img.classList.remove("hidden");
+      $("video-" + m.from).classList.add("hidden");
+      $("wait-" + m.from).classList.add("hidden");
     }
-  });
+  }
+
+  // ask for the video until it plays; fall back to images after 8 s
+  setInterval(() => {
+    const now = Date.now();
+    for (const name of manifest.players) {
+      const p = players[name];
+      if (now - p.seen > 6000) continue;
+      if (!p.video && now - p.lastWatch > 6000) {
+        p.lastWatch = now;
+        p.firstWatch = p.firstWatch || now;
+        send({ t: "watch", to: name });
+      }
+      if (!p.video && p.firstWatch && now - p.firstWatch > 8000 && now - (p.lastSnapReq || 0) > 8000) {
+        p.lastSnapReq = now;
+        send({ t: "snapReq", to: name });
+      }
+    }
+  }, 1000);
+
+  const render = () => {
+    const now = Date.now();
+    for (const name of manifest.players) {
+      const p = players[name];
+      const online = now - p.seen < 6000;
+      $("live-" + name).textContent = online ? (p.video ? "🔴 en direct" : p.seen ? "🟢 en ligne" : "") : "⚫ hors ligne";
+      $("where-" + name).textContent = p.state && p.state.map ? " · " + mapName(p.state.map) + (p.stats.inBattle ? " · ⚔️ combat" : "") : "";
+      $("team-" + name).innerHTML = (p.party || []).map((m) => `<span class="mini ${m.flags & 1 ? "dead" : ""}" title="${esc(speciesName(m.species))} N.${m.level}">`
+        + `${m.flags & 2 ? "🥚" : spriteImg(m.species, m.flags & 8)}<span class="small">N.${m.level}</span>${m.flags & 2 ? "" : hpBar(m.hp, m.maxHp)}</span>`).join("")
+        + `<div class="mute small">${p.stats.badges ?? 0} badge(s) · niv. max ${p.stats.cap ?? "?"} · ${p.stats.deaths ?? 0} mort(s)${p.ev ? " · " + esc(p.ev) : ""}</div>`;
+    }
+    $("spec-map").innerHTML = renderLiveMap(players, graves);
+    $("spec-teams").innerHTML = manifest.players.map((name) => `<div class="card">${renderTeam(name, players[name].party, players[name].details, players[name].stats)}</div>`).join("");
+    $("spec-pairs").innerHTML = renderPairs(manifest.players, manifest.players.map((n) => players[n].party), graves);
+    $("spec-graves").innerHTML = renderGraves(graves);
+  };
   render();
   setInterval(render, 1000);
+}
+
+// Live map: the Pokégear town map grid (map sections), the players' positions,
+// the routes where a Pokémon died (red) and the linked pairs (green).
+function renderLiveMap(players, graves) {
+  const pos = GD.mapPos || {};
+  const cell = 22, W = 46 * cell, H = 17 * cell;
+  const dead = new Set(graves.filter((g) => !(g.metLoc & BONUS_KEY)).map((g) => String(g.metLoc)));
+  const used = new Set();
+  for (const p of Object.values(players)) for (const m of p.party || []) if (!(m.flags & 4)) used.add(String(m.metLoc));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="livemap">`;
+  for (const [sec, [x, y]] of Object.entries(pos)) {
+    const fill = dead.has(sec) ? "#7a2a2a" : used.has(sec) ? "#2f6b3e" : "#2a2f3a";
+    svg += `<rect x="${x * cell + 1}" y="${y * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${fill}"><title>${esc(mapsecName(sec))}</title></rect>`;
+  }
+  Object.entries(players).forEach(([name, p], i) => {
+    const sec = p.state && p.state.map != null ? GD.maps[p.state.map] : null;
+    const xy = sec != null ? pos[sec] : null;
+    if (!xy) return;
+    const cx = xy[0] * cell + cell / 2 + (i ? 4 : -4), cy = xy[1] * cell + cell / 2;
+    svg += `<circle cx="${cx}" cy="${cy}" r="8" fill="${p.color}" stroke="#fff" stroke-width="2"><animate attributeName="r" values="7;10;7" dur="1.6s" repeatCount="indefinite"/></circle>`
+      + `<text x="${cx}" y="${i ? cy + 24 : cy - 13}" text-anchor="middle" font-size="13" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke">${esc(name)}</text>`;
+  });
+  return svg + `</svg><div class="mute small">🟩 zone avec une paire vivante · 🟥 route où un Pokémon est mort · survole une case pour son nom</div>`;
 }
 
 if (document.body.dataset.page === "spectate") {
