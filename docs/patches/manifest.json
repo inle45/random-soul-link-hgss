@@ -1,5 +1,5 @@
 {
- "version": "1796070237",
+ "version": "1796070284",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -33,6 +33,18 @@
     "Togepi",
     "Weedle",
     "Cyndaquil"
+   ]
+  },
+  {
+   "id": 3,
+   "patch": "pool/run3.bps",
+   "seed": "soullink-pool-3",
+   "runBin": 126651392,
+   "label": "",
+   "starters": [
+    "Duskull",
+    "Dratini",
+    "Togepi"
    ]
   }
  ],
