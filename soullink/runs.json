@@ -1,10 +1,24 @@
 {
-  "players": ["Inle", "Louis"],
+  "players": [
+    "Inle",
+    "Louis"
+  ],
   "pool": {
-    "seedPrefix": "soullink-pool",
+    "seedPrefix": "soullink-r",
     "variants": [
-      { "every": 7, "label": "Légendaires partout !", "args": ["--wild-legendaries"] }
+      {
+        "every": 7,
+        "label": "Légendaires partout !",
+        "args": [
+          "--wild-legendaries"
+        ]
+      }
+    ],
+    "args": [
+      "--wild-fully-random"
     ]
   },
-  "eventChance": { "alwaysShiny": 0.15 }
+  "eventChance": {
+    "alwaysShiny": 0.15
+  }
 }

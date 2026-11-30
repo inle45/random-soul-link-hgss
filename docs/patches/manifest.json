@@ -1,5 +1,5 @@
 {
- "version": "1796082099",
+ "version": "1796082333",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,29 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "658d7e2f90a2",
+  "version": "6a8b57f7f788",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 20,
-   "pack": "pool/run20-inle.slpk",
+   "id": 30,
+   "pack": "pool/run30-inle.slpk",
    "packs": {
-    "Inle": "pool/run20-inle.slpk",
-    "Louis": "pool/run20-louis.slpk"
+    "Inle": "pool/run30-inle.slpk",
+    "Louis": "pool/run30-louis.slpk"
    },
-   "seed": "soullink-pool-20",
+   "seed": "soullink-r-30",
    "label": "",
    "starters": {
     "Inle": [
-     "Lotad",
-     "Turtwig",
-     "Nidoran♀"
+     "Mudkip",
+     "Weedle",
+     "Turtwig"
     ],
     "Louis": [
-     "Duskull",
-     "Spheal",
-     "Geodude"
+     "Weedle",
+     "Ralts",
+     "Trapinch"
     ]
    }
   }

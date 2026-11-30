@@ -55,10 +55,11 @@ SPECIES_NAMES = "files/msgdata/msg/msg_0237.json"
 HIDDEN_ITEMS = "src/data/fieldmap/hidden_items.h"   # read only: the items go to run.bin
 RUN_BIN = "files/soullink/run.bin"                   # per-run settings read by the game
 SAFARI = "files/arc/safari_enc.narc"
+FIELD_ITEMS = "files/fielddata/script/scr_seq/scr_seq_0141.s"  # item balls on the ground
 BUG_CONTEST = "files/data/mushi/mushi_encount.csv"
 
 # Only data files: a new run never changes the code, so run patches stay small.
-MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, RUN_BIN, SAFARI, BUG_CONTEST] + gacha.MANAGED_FILES
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, RUN_BIN, SAFARI, BUG_CONTEST, FIELD_ITEMS] + gacha.MANAGED_FILES
 
 # Hidden items: rare balls and useful stuff (no revives: dead is dead).
 HIDDEN_ITEM_POOL = [
@@ -517,6 +518,36 @@ def write_run_bin(dex, starters=None, togepi=None, fossils=None, hidden=None, na
     (GAME / RUN_BIN).write_bytes(data)
 
 
+def randomize_field_items(rng):
+    """Item balls on the ground: random item (medicine, balls, held items, TMs...), key items kept."""
+    items_h = (GAME / "include/constants/items.h").read_text()
+    num = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define (ITEM_\w+)\s+(\d+)\b", items_h)}
+    rows = (GAME / "files/itemtool/itemdata/item_data.csv").read_text().splitlines()
+    head = rows[0].split(",")
+    col = {h: i for i, h in enumerate(head)}
+    pocket, ok = {}, []
+    for line in rows[1:]:
+        c = line.split(",")
+        name = c[0]
+        if name not in num:
+            continue
+        pocket[num[name]] = c[col["fieldPocket"]]
+        good = (c[col["fieldPocket"]] in ("POCKET_ITEMS", "POCKET_MEDICINE", "POCKET_BALLS", "POCKET_BERRIES", "POCKET_TMHM")
+                and int(c[col["price"]] or 0) > 0 and c[col["revive"]] != "true" and c[col["revive_all"]] != "true"
+                and not name.startswith("ITEM_HM") and "MAIL" not in name)
+        if good:
+            ok.append(num[name])
+    path = GAME / FIELD_ITEMS
+    text = path.read_text()
+
+    def swap(m):
+        old = int(m.group(2))
+        if pocket.get(old) in (None, "POCKET_KEY_ITEMS") or old == 0:
+            return m.group(0)
+        return m.group(1) + str(rng.choice(ok))
+    path.write_text(re.sub(r"(SetVar VAR_SPECIAL_x8008, )(\d+)", swap, text))
+
+
 def randomize_safari(dex, picker):
     """Safari Zone: one species mapping per area (similar strength), edited in place."""
     path = GAME / SAFARI
@@ -689,6 +720,9 @@ def main():
         summary.append("gacha: statics/gifts/trades randomized, trades accept any Pokémon")
         summary.extend("  " + d for d in details)
 
+    if not args.no_hidden_items:
+        randomize_field_items(random.Random(f"{args.seed}/fielditems"))
+        summary.append("field items: random")
     if not args.no_safari:
         randomize_safari(dex, Picker(dex, random.Random(f"{pseed}/safari"), args.legendaries))
         summary.append("safari zone: randomized (similar strength)")
