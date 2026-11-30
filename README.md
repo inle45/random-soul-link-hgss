@@ -17,7 +17,11 @@ Un **Soul Link Nuzlocke randomisé à deux**, construit sur la décompilation
   Léviator rouge…), les Pokémon donnés (Évoli, starters de Kanto et Hoenn,
   lots du Casino, œufs dont celui de M. Pokémon) et les échanges in-game sont
   tirés au sort (4 % de chance de légendaire). Les PNJ d'échange acceptent
-  **n'importe quel Pokémon** (pas d'œuf) et leurs dialogues sont réécrits.
+  **n'importe quel Pokémon** (pas d'œuf) et ne disent pas ce qu'ils donnent
+  (« my surprise »).
+- **Casinos mystère** : au comptoir des lots (Doublonville et Céladopole), les
+  Pokémon coûtent 0 jeton mais sont cachés derrière « MYSTERY BALL A/B/C ».
+  Un seul choix par casino, et chaque casino est **sa propre zone** de lien.
 - **Tableau de bord web** : les deux équipes, les paires par route et le cimetière.
 
 ```

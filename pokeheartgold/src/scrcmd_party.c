@@ -1,3 +1,5 @@
+#include "constants/maps.h"
+#include "constants/map_sections.h"
 #include "constants/moves.h"
 #include "constants/balls.h"
 
@@ -20,6 +22,12 @@ FS_EXTERN_OVERLAY(npc_trade);
 BOOL ScrCmd_GiveMon(ScriptContext *ctx) {
     u32 map = MapHeader_GetMapSec(ctx->fieldSystem->location->mapId);
     FieldSystem *fieldSystem = ctx->fieldSystem;
+    // Soul Link: each Game Corner prize counter is its own zone
+    if (fieldSystem->location->mapId == MAP_GOLDENROD_GAME_CORNER || fieldSystem->location->mapId == MAP_GOLDENROD_GAME_CORNER_JP) {
+        map = MAPSEC_GAME_CORNER;
+    } else if (fieldSystem->location->mapId == MAP_CELADON_PRIZE_CORNER) {
+        map = MAPSEC_FOREIGN_BUILDING;
+    }
     Pokedex *pokedex = Save_Pokedex_Get(fieldSystem->saveData);
 
     u16 species = ScriptGetVar(ctx);

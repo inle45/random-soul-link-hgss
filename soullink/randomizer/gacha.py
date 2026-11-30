@@ -89,8 +89,61 @@ TRADE_SCRIPTS = {
 }
 LOAN_TRADES = {6, 7}  # lent and given back: the NPC asks for its own Pokémon
 
+# Game Corner prize counters: free mystery Pokémon, one per counter.
+# script -> (message bank, zone flag (SOULLINK_ZONE_FLAG_BASE + mapsec), menu labels, confirm message)
+ZONE_FLAG_BASE = 0x850
+CASINOS = {
+    "scr_seq_0910_T25SP0101.s": ("msg_0603_T25SP0101", ZONE_FLAG_BASE + 102,  # MAPSEC_GAME_CORNER
+                                 {24: "A", 25: "B", 27: "B", 26: "C"}, 7),
+    "scr_seq_0804_T07R0501.s": ("msg_0509_T07R0501", ZONE_FLAG_BASE + 99,     # MAPSEC_FOREIGN_BUILDING
+                                {33: "A", 34: "B", 35: "C"}, 16),
+}
+MYSTERY = "MYSTERY"       # casino prizes, replaced word for word
+TRADE_MYSTERY = "surprise"  # "Want to trade it for my surprise?" (fits the text box)
+
 MANAGED_FILES = [SCR + f for f in SCRIPTS] + [MSG + m + ".json" for m in SCRIPTS.values() if m] \
     + [TRADE_NARC, TOGEPI_SRC]
+
+def _set_msg(entries, idx, text):
+    entries[idx]["en_US"] = text
+
+
+def mystery_casinos(game):
+    """Prize Pokémon cost 0 coins, their species is hidden, only one per counter."""
+    for script, (bank, flag, labels, confirm) in CASINOS.items():
+        path = game / MSG / (bank + ".json")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        msgs = data["messages"]
+        for idx, letter in labels.items():
+            _set_msg(msgs, idx, f"MYSTERY BALL {letter}{{CURSOR_X 103}}0 Coins")
+        _set_msg(msgs, confirm, ["Take this mystery Pokémon?\n", "You can only pick one! {YESNO 0}"])
+        for e in msgs:  # Celadon: "I wanted PORYGON, but I was short by 100 Coins..."
+            t = e.get("en_US")
+            t = "".join(t) if isinstance(t, list) else (t or "")
+            if t.startswith("I wanted MYSTERY"):
+                e["en_US"] = "I already took my mystery Pokémon...\nI want another one!"
+        new_id = len(msgs)
+        msgs.append({"id": f"{bank}_{new_id:05d}",
+                     "en_US": ["You already got your mystery\n", "Pokémon here. One per trainer!"]})
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        spath = game / SCR / script
+        lines = spath.read_text().split("\n")
+        start = next(i for i, l in enumerate(lines) if "SetOrCopyVar VAR_TEMP_x4002" in l)
+        give = next(i for i, l in enumerate(lines) if "GiveMon VAR_TEMP_x4002" in l)
+        end = next(i for i in range(give, len(lines)) if "ScrCmd_118" in lines[i])
+        for i in range(start, end):
+            lines[i] = re.sub(r"(Compare VAR_SPECIAL_x8006, )\d+", r"\g<1>0", lines[i])
+            lines[i] = re.sub(r"(TakeCoins )\d+", r"\g<1>0", lines[i])
+        lines.insert(give + 1, f"\tSetFlag {flag}")
+        party = next(i for i in range(start, give) if "GetPartyCount VAR_SPECIAL_x8005" in lines[i])
+        back = next(re.search(r"GoTo (_\w+)", lines[i]).group(1) for i in range(party, give)
+                    if re.match(r"\s*GoTo _", lines[i]))
+        lines.insert(party, "\tGoToIfSet {}, _SL_mystery_taken".format(flag))
+        lines += ["", "_SL_mystery_taken:", f"\tNPCMsg {bank}_{new_id:05d}", "\tWaitButton",
+                  "\tCloseMsg", f"\tGoTo {back}", "\t.balign 4, 0", ""]
+        spath.write_text("\n".join(lines))
+
 
 GIFT_CMD = re.compile(r"^(\s*)(GiveMon|GiveEgg|WildBattle\w*) (SPECIES_\w+)(.*)$")
 
@@ -157,7 +210,7 @@ def rewrite_bank(game, bank, replacements, ask_names=()):
             s = re.sub(r"\b(a|an) " + re.escape(old) + r"(?![A-Za-z])",
                        lambda m: ("an " if new[0] in "AEIOU" else "a ") + new, s)
             s = re.sub(r"\b" + re.escape(old) + r"(?![A-Za-z])", new, s)
-        return s
+        return s.replace("seen a Pokémon called a Pokémon?", "seen any rare Pokémon?")
 
     for entry in data["messages"]:
         t = entry.get("en_US")
@@ -241,7 +294,10 @@ def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=
         cmap = {dex.const(o): dex.const(n) for o, n in nmap.items()}
         text = re.sub(r"\b(" + "|".join(cmap) + r")\b", lambda m: cmap[m.group(1)], text)
         for num, new in nmap.items():
-            note(script, num, new)
+            if script in CASINOS:  # the prize stays a secret
+                per_bank.setdefault(SCRIPTS[script], {})[dex.names[num]] = MYSTERY
+            else:
+                note(script, num, new)
             lines_out.append(f"{kind}: {dex.names[num]} -> {dex.names[new]} ({script})")
         path.write_text(text)
 
@@ -286,7 +342,7 @@ def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=
             for script in TRADE_SCRIPTS.get(n, []):
                 bank = SCRIPTS[script]
                 repl = per_bank.setdefault(bank, {})
-                repl[dex.names[give_old]] = dex.names[new]
+                repl[dex.names[give_old]] = dex.names[new] if n in LOAN_TRADES else TRADE_MYSTERY
                 if n not in LOAN_TRADES and ask_old != give_old:
                     per_bank.setdefault("__ask__" + bank, {})[dex.names[ask_old]] = True
             lines_out.append(f"trade {n}: gives {dex.names[new]} (was {dex.names[give_old]}), accepts any Pokémon")
@@ -315,4 +371,7 @@ def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=
         real = bank[len("__ask__"):]
         if real not in per_bank:
             rewrite_bank(game, real, {}, list(per_bank[bank]))
+    if do_gifts:
+        mystery_casinos(game)
+        lines_out.append("game corners: free mystery Pokémon, one per counter (own zone)")
     return lines_out
