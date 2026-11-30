@@ -1,5 +1,5 @@
 {
- "version": "1796082333",
+ "version": "1796082516",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,6 +31,50 @@
      "Weedle",
      "Ralts",
      "Trapinch"
+    ]
+   }
+  },
+  {
+   "id": 31,
+   "pack": "pool/run31-inle.slpk",
+   "packs": {
+    "Inle": "pool/run31-inle.slpk",
+    "Louis": "pool/run31-louis.slpk"
+   },
+   "seed": "soullink-r-31",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Horsea",
+     "Whismur",
+     "Shinx"
+    ],
+    "Louis": [
+     "Magby",
+     "Starly",
+     "Zubat"
+    ]
+   }
+  },
+  {
+   "id": 32,
+   "pack": "pool/run32-inle.slpk",
+   "packs": {
+    "Inle": "pool/run32-inle.slpk",
+    "Louis": "pool/run32-louis.slpk"
+   },
+   "seed": "soullink-r-32",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Magby",
+     "Hoppip",
+     "Duskull"
+    ],
+    "Louis": [
+     "Dratini",
+     "Seedot",
+     "Mudkip"
     ]
    }
   }
