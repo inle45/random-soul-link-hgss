@@ -30,7 +30,7 @@ const store = {
   },
 };
 // device settings
-const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0" },
+const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameRom: true },
   (() => { try { return JSON.parse(localStorage.getItem("sl_settings") || "{}"); } catch (e) { return {}; } })());
 function saveSettings() { try { localStorage.setItem("sl_settings", JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 
@@ -185,20 +185,64 @@ async function prepareRom(file, manifest) {
   return blob;
 }
 
-// The vanilla ROM stays on the device; each run's patch is applied on start.
-async function patchForRun(vanillaBlob, player) {
-  const run = currentRun();
-  const info = run.players[player];
-  show("s-busy");
-  $("busy-title").textContent = run.label;
-  $("busy-text").textContent = "Préparation de la run…";
-  $("progress").firstElementChild.style.width = "50%";
-  const patch = await (await fetch("patches/" + info.patch + "?v=" + manifest.version)).arrayBuffer();
-  const rom = applyBps(await vanillaBlob.arrayBuffer(), patch);
-  $("progress").firstElementChild.style.width = "100%";
-  return new Blob([rom], { type: "application/octet-stream" });
+// The vanilla ROM stays on the device. The Soul Link base ROM (code) is made
+// once from it and cached; each run is a small patch on top of the base.
+function poolEntry(player) {
+  const pool = manifest.pool;
+  const k = (RUN.roms && RUN.roms[player]) || RUN.id;
+  return pool.find((e) => e.id === k) || pool[(k - 1) % pool.length];
 }
 
+function runLabel() {
+  const e = soul ? poolEntry(soul.me) : null;
+  return `Run ${RUN.id}` + (e && e.label ? " — " + e.label : "");
+}
+
+// Player name in the game charset (A=0x12B, a=0x145, 0-9=0x121), max 7 letters.
+function encodeName(name) {
+  const codes = [];
+  for (const ch of name.slice(0, 7)) {
+    if (ch >= "A" && ch <= "Z") codes.push(0x12b + ch.charCodeAt(0) - 65);
+    else if (ch >= "a" && ch <= "z") codes.push(0x145 + ch.charCodeAt(0) - 97);
+    else if (ch >= "0" && ch <= "9") codes.push(0x121 + ch.charCodeAt(0) - 48);
+  }
+  return codes.concat([0xffff]);
+}
+
+async function baseRom(vanillaBlob, progress) {
+  const cached = await idbGet("base");
+  if (cached && cached.version === manifest.base.version) return cached.blob.arrayBuffer();
+  progress(20, "Construction de la ROM Soul Link (une seule fois)…");
+  const patch = await (await fetch("patches/" + manifest.base.patch + "?v=" + manifest.base.version)).arrayBuffer();
+  const rom = applyBps(await vanillaBlob.arrayBuffer(), patch);
+  progress(45, "Enregistrement…");
+  try { await idbPut("base", { version: manifest.base.version, blob: new Blob([rom]) }); } catch (e) { console.error(e); }
+  return rom.buffer;
+}
+
+async function patchForRun(vanillaBlob, player) {
+  const entry = poolEntry(player);
+  show("s-busy");
+  $("busy-title").textContent = `Run ${RUN.id}` + (entry.label ? " — " + entry.label : "");
+  const progress = (pct, text) => {
+    $("progress").firstElementChild.style.width = pct + "%";
+    $("busy-text").textContent = text;
+    return new Promise((r) => setTimeout(r, 30));
+  };
+  await progress(10, "Préparation de la run…");
+  const base = await baseRom(vanillaBlob, progress);
+  await progress(60, "Randomisation de la run…");
+  const patch = await (await fetch("patches/" + entry.patch + "?v=" + manifest.version)).arrayBuffer();
+  const rom = applyBps(base, patch);
+  // player name / gender in files/soullink/run.bin (SoulLinkRunConfig)
+  const dv = new DataView(rom.buffer);
+  const name = encodeName(player);
+  dv.setUint16(entry.runBin + 0x1a, 1, true);
+  for (let i = 0; i < 8; i++) dv.setUint16(entry.runBin + 0x1c + 2 * i, i < name.length ? name[i] : 0, true);
+  dv.setUint8(entry.runBin + 0x2c, 0); // boy
+  await progress(100, "C’est parti !");
+  return new Blob([rom], { type: "application/octet-stream" });
+}
 
 // ---------------------------------------------------------------------------
 // Game data (names)
@@ -273,14 +317,17 @@ const O = {
   details: 0xd4, inBattle: 0x14c, catchBlocked: 0x14d, trainersBeaten: 0x14e, playSeconds: 0x150,
   zonesUsed: 0x154, expPercent: 0x156, options: 0x157, commandDone: 0x158,
 };
-const BLOCK_SIZE = 0x338;
-const LAYOUT_VERSION = 3;
+const BLOCK_SIZE = 0x3b8;
+const LAYOUT_VERSION = 4;
+const CAUGHT = { mine: 0x338, partner: 0x378, size: 64 };
 const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, max: 3 };
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
+const F_DEAD = 1, F_EGG = 2, F_BONUS = 4; // party flags
 const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5 };
 
-// current run (shared by both players through the cloud)
-let RUN = { id: 1, shiny: false };
+// current run (shared by both players through the cloud).
+// roms: pool entry (docs/patches/manifest.json "pool") used by each player.
+let RUN = { id: 1, shiny: false, same: true, roms: null };
 const runStore = (player) => pstore(player + "_r" + RUN.id);
 
 class SoulLink {
@@ -301,6 +348,7 @@ class SoulLink {
     this.partner = null;       // last state message from the partner
     this.partnerSeen = 0;
     this.partnerParty = store.get("partnerParty", []);
+    this.partnerCaught = store.get("partnerCaught", null);
     this.myParty = [];
     this.lastStateSent = "";
     this.lastStateTime = 0;
@@ -463,6 +511,12 @@ class SoulLink {
       location: state.map ? mapName(state.map) : "",
     };
     this.updateCatchBanner(inBattle ? r8(O.catchBlocked) : 0);
+    // dupes clause between players: my Pokédex -> partner, theirs -> my game
+    this.myCaught = u8ToB64(new Uint8Array(dv.buffer, b + CAUGHT.mine, CAUGHT.size).slice());
+    if (this.partnerCaught) {
+      const bytes = b64ToU8(this.partnerCaught);
+      if (bytes.length === CAUGHT.size) new Uint8Array(dv.buffer, b + CAUGHT.partner, CAUGHT.size).set(bytes);
+    }
     const done = r8(O.commandDone);
     if (this.lastCommandDone !== null && done !== this.lastCommandDone) toast("C’est fait ✔︎");
     this.lastCommandDone = done;
@@ -476,9 +530,9 @@ class SoulLink {
       this.allDeadSince = 0;
     }
 
-    const pkey = JSON.stringify([party, details, this.stats]);
+    const pkey = JSON.stringify([party, details, this.stats, this.myCaught]);
     if (pkey !== this.lastPartySent || now - this.lastPartyTime > (inBattle ? 1500 : 20000)) {
-      if (this.net.send({ t: "party", from: this.me, mons: party, details, stats: this.stats })) {
+      if (this.net.send({ t: "party", from: this.me, mons: party, details, stats: this.stats, caught: this.myCaught, run: RUN.id })) {
         this.lastPartySent = pkey;
         this.lastPartyTime = now;
       }
@@ -486,7 +540,7 @@ class SoulLink {
 
     // strict rule: a live Pokémon caught where the partner's linked one died, dies
     for (const mon of party) {
-      if (!(mon.flags & 3) && this.linkedDead.includes(mon.metLoc) && !this.pendingKills.some((k) => k.loc === mon.metLoc)) {
+      if (!(mon.flags & (F_DEAD | F_EGG | F_BONUS)) && this.linkedDead.includes(mon.metLoc) && !this.pendingKills.some((k) => k.loc === mon.metLoc)) {
         this.pendingKills.push({ loc: mon.metLoc });
         toast(`${mapsecName(mon.metLoc)} : cette route est déjà morte`, true);
       }
@@ -521,6 +575,10 @@ class SoulLink {
       this.partnerParty = m.mons || [];
       this.partnerDetails = m.details || [];
       this.partnerStats = m.stats || {};
+      if (m.caught && (!m.run || m.run === RUN.id)) {
+        this.partnerCaught = m.caught;
+        this.store.set("partnerCaught", m.caught);
+      }
       this.store.set("partnerParty", this.partnerParty);
       this.store.set("partnerDetails", this.partnerDetails);
       this.store.set("partnerStats", this.partnerStats);
@@ -543,7 +601,8 @@ class SoulLink {
     } else if (m.t === "runLost") {
       if (!this.runOver) this.endRun(m.reason || (m.from + " a perdu la run"), true);
     } else if (m.t === "newRun") {
-      toast(`${m.from} lance la run ${m.run}…`);
+      toast(`${m.from} lance la ${m.run} : nouvelle randomisation…`);
+      if (m.info && m.info.id) store.set("run", m.info); // without the cloud (local tests)
       setTimeout(() => location.reload(), 1500);
     } else if (m.t === "death") {
       this.net.send({ t: "ack", from: this.me, id: m.id });
@@ -575,8 +634,8 @@ class SoulLink {
   tradeablePairs() {
     const pairs = [];
     this.myParty.forEach((mine) => {
-      if (mine.flags & 3) return;
-      const theirs = this.partnerParty.find((t) => t.metLoc === mine.metLoc && !(t.flags & 3));
+      if (mine.flags & (F_DEAD | F_EGG | F_BONUS)) return;
+      const theirs = this.partnerParty.find((t) => t.metLoc === mine.metLoc && !(t.flags & (F_DEAD | F_EGG | F_BONUS)));
       if (theirs) pairs.push({ loc: mine.metLoc, mine, theirs });
     });
     return pairs;
@@ -594,8 +653,9 @@ class SoulLink {
   }
 
   onTradeOffer(m) {
-    const mine = this.myParty.find((x) => x.metLoc === m.loc && !(x.flags & 3));
-    const theirs = this.partnerParty.find((x) => x.metLoc === m.loc && !(x.flags & 3));
+    const linked = (x) => x.metLoc === m.loc && !(x.flags & (F_DEAD | F_EGG | F_BONUS));
+    const mine = this.myParty.find(linked);
+    const theirs = this.partnerParty.find(linked);
     const used = Math.max(this.trades, m.trades || 0);
     if (this.trade || !mine || used >= TRADE.max) {
       this.net.send({ t: "tradeDecline", from: this.me, id: m.id });
@@ -621,7 +681,7 @@ class SoulLink {
     }
     if (r8(O.command) !== 0) return; // a command is still waiting for the game
     if (t.stage === "export") {
-      const slot = this.myParty.findIndex((x) => x.metLoc === t.loc && !(x.flags & 3));
+      const slot = this.myParty.findIndex((x) => x.metLoc === t.loc && !(x.flags & (F_DEAD | F_EGG | F_BONUS)));
       if (slot < 0) {
         this.trade = null;
         return toast("Échange annulé : le Pokémon n’est plus dans l’équipe.", true);
@@ -660,7 +720,8 @@ class SoulLink {
   updateCatchBanner(code) {
     const el = $("catch-banner");
     const text = code === 1 ? "Zone déjà utilisée : capture impossible"
-      : code === 2 ? "Doublon : espèce déjà capturée, la zone reste libre" : "";
+      : code === 2 ? "Doublon : espèce déjà capturée, la zone reste libre"
+      : code === 3 ? `Doublon : ${this.partnerName} l’a déjà, la zone reste libre` : "";
     el.textContent = text;
     el.classList.toggle("hidden", !text);
   }
@@ -723,10 +784,10 @@ class SoulLink {
     $("panel-teams").innerHTML = renderTeam(this.me, this.myParty, this.myDetails, this.stats)
       + renderTeam(this.partnerName, this.partnerParty, this.partnerDetails, this.partnerStats);
     $("panel-pairs").innerHTML = renderPairs([this.me, this.partnerName], [this.myParty, this.partnerParty], this.graves);
-    const run = manifest && currentRun();
-    const info = run && run.players[this.me];
-    $("panel-info").textContent = (run ? `${run.label}${RUN.shiny ? " · ✨ événement : tout shiny !" : ""}` : "")
-      + (info ? ` · graine « ${info.seed} » · starters : ${info.starters.join(", ")}` : "")
+    const info = manifest && poolEntry(this.me);
+    $("panel-info").textContent = runLabel() + (RUN.shiny ? " · ✨ événement : tout shiny !" : "")
+      + (RUN.same !== false ? " · même ROM pour les deux" : " · ROM différentes")
+      + (info ? ` · graine « ${info.seed} »` : "")
       + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
     $("panel-graves").innerHTML = renderGraves(this.graves);
     const pairs = this.tradeablePairs();
@@ -763,7 +824,7 @@ function renderTeam(name, party, details, stats) {
     const moves = d.moves ? d.moves.filter((x) => x).map(moveName).join(" · ") : "";
     return `<div class="mon ${dead ? "dead" : ""}">
       <div class="row1"><b>${egg ? "Œuf" : esc(speciesName(m.species))}</b> <span class="mute">N.${m.level}</span>
-        <span class="mute" style="margin-left:auto">${esc(mapsecName(m.metLoc))}</span></div>
+        <span class="mute" style="margin-left:auto">${m.flags & F_BONUS ? "★ bonus (sans lien)" : esc(mapsecName(m.metLoc))}</span></div>
       ${egg ? "" : hpBar(m.hp, m.maxHp)}
       ${egg ? "" : `<div class="mute small">${m.hp}/${m.maxHp} PV · ${esc(natureName(d.nature))} · ${esc(abilityName(d.ability))}${d.item ? " · " + esc(itemName(d.item)) : ""}</div>
       <div class="small">${esc(moves)}</div><div class="mute small">${ivs} (PV/Atq/Déf/Vit/AtqS/DéfS)</div>`}
@@ -774,7 +835,7 @@ function renderTeam(name, party, details, stats) {
 function renderPairs(names, parties, graves) {
   const routes = {};
   names.forEach((name, k) => {
-    for (const m of parties[k] || []) if (!(m.flags & 2)) (routes[m.metLoc] ||= {})[name] = { species: m.species, dead: !!(m.flags & 1) };
+    for (const m of parties[k] || []) if (!(m.flags & (F_EGG | F_BONUS))) (routes[m.metLoc] ||= {})[name] = { species: m.species, dead: !!(m.flags & 1) };
   });
   for (const g of graves) ((routes[g.metLoc] ||= {})[g.player] ||= { species: g.species, dead: true });
   return `<tr><th>Lieu</th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr>` +
@@ -870,7 +931,7 @@ class CloudSync {
       return;
     }
     if (this.cloud.run_id) {
-      RUN = { id: this.cloud.run_id, shiny: !!this.cloud.shiny };
+      RUN = { id: this.cloud.run_id, shiny: !!this.cloud.shiny, same: this.cloud.same_rom !== false, roms: this.cloud.roms || null };
       store.set("run", RUN);
       this.store = runStore(this.player);
     }
@@ -932,8 +993,8 @@ class CloudSync {
   async history() {
     try { return await this.rpc("sl_history"); } catch (e) { return []; }
   }
-  async newRun(runId, shiny) {
-    return this.rpc("sl_new_run", { p_run: runId, p_shiny: shiny });
+  async newRun(run) {
+    return this.rpc("sl_new_run", { p_run: run.id, p_shiny: run.shiny, p_roms: run.roms, p_same: run.same });
   }
   async periodic(gm) {
     if (!SB) return;
@@ -942,6 +1003,14 @@ class CloudSync {
       if (bytes && hashU8(bytes) !== this.store.get("saveHash", "")) await this.pushSave(bytes);
     } catch (e) { console.error(e); }
     if (this.stateDirty) await this.pushState();
+    // the partner reset while our realtime message got lost: follow
+    try {
+      const meta = await this.rpc("sl_meta");
+      if (meta && meta.run_id && meta.run_id !== RUN.id) {
+        toast(`Nouvelle run lancée par ${soul ? soul.partnerName : "ton partenaire"} : chargement…`);
+        setTimeout(() => location.reload(), 1500);
+      }
+    } catch (e) { /* offline */ }
   }
 }
 
@@ -952,26 +1021,31 @@ class CloudSync {
 let manifest;
 let soul = null;
 
-function currentRun() {
-  return manifest.runs.find((r) => r.id === RUN.id) || manifest.runs[0];
+// A new run takes the next unused runs of the pool: re-randomized, no download
+// of a whole ROM, and both players switch at once.
+function nextRun() {
+  const used = Math.max(RUN.id, ...Object.values(RUN.roms || {}));
+  const same = settings.sameRom !== false;
+  const roms = {};
+  manifest.players.forEach((p, i) => { roms[p] = same ? used + 1 : used + 1 + i; });
+  const shiny = Math.random() < ((manifest.eventChance || {}).alwaysShiny || 0);
+  return { id: RUN.id + 1, shiny, same, roms };
 }
 
 async function startNewRun() {
-  const runs = manifest.runs;
-  const idx = runs.findIndex((r) => r.id === RUN.id);
-  const next = runs[(idx + 1) % runs.length];
-  const shiny = Math.random() < ((manifest.eventChance || {}).alwaysShiny || 0);
-  if (!confirm(`Lancer « ${next.label} » pour vous deux ? La run actuelle sera terminée (elle reste dans l’historique).`)) return;
-  if (soul && !soul.runOver) await window.cloud.report(soul.summary());
+  const next = nextRun();
+  if (!confirm(`Lancer la run ${next.id} pour vous deux (${next.same ? "même ROM" : "ROM différentes"}) ? `
+    + "La run actuelle sera terminée (elle reste dans l’historique).")) return;
+  if (soul && !soul.runOver && window.cloud) await window.cloud.report(soul.summary());
   try {
-    if (window.cloud && SB) await window.cloud.newRun(next.id, shiny);
+    if (window.cloud && SB) await window.cloud.newRun(next);
   } catch (e) {
     alert("Impossible de lancer la run : " + e.message);
     return;
   }
-  RUN = { id: next.id, shiny };
+  RUN = next;
   store.set("run", RUN);
-  if (soul) soul.net.send({ t: "newRun", from: soul.me, run: next.label });
+  if (soul) soul.net.send({ t: "newRun", from: soul.me, run: "Run " + next.id, info: next });
   setTimeout(() => location.reload(), 800);
 }
 
@@ -1152,6 +1226,8 @@ if (document.body.dataset.page === "spectate") {
   $("set-zone").checked = settings.zoneRule;
   $("set-sound").checked = settings.lowHpSound;
   $("set-fs").value = settings.frameskip;
+  $("set-same").checked = settings.sameRom !== false;
+  $("set-same").onchange = () => { settings.sameRom = $("set-same").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-exp").onchange = () => { settings.expPercent = Number($("set-exp").value); saveSaveSettings(); };
   $("set-zone").onchange = () => { settings.zoneRule = $("set-zone").checked; saveSaveSettings(); };
   $("set-sound").onchange = () => { settings.lowHpSound = $("set-sound").checked; saveSaveSettings(); };
