@@ -1265,6 +1265,10 @@ BOOL BtlCmd_CalcExpGain(BattleSystem *battleSystem, BattleContext *ctx) {
             }
             ctx->partyGainedExp = 0;
         }
+        // Soul Link: modern Exp. Share. Every Pokémon that fought gets the full
+        // amount, the rest of the party gets half (see Task_GetExp).
+        ctx->gainedExp = totalExp ? totalExp : 1;
+        ctx->partyGainedExp = totalExp / 2 ? totalExp / 2 : 1;
     } else {
         BattleScriptIncrementPointer(ctx, adrs);
     }
@@ -6012,7 +6016,8 @@ static void Task_GetExp(SysTask *task, void *inData) {
         item = GetMonData(mon, MON_DATA_HELD_ITEM, NULL);
         itemEffect = GetItemAttr(item, ITEM_VAR_HOLD_EFFECT, HEAP_ID_BATTLE);
 
-        if (itemEffect == HOLD_EFFECT_EXP_SHARE || (data->ctx->unk_A4[side] & MaskOfFlagNo(slot))) {
+        // Soul Link: the whole party (no eggs) gains experience
+        if (GetMonData(mon, MON_DATA_SPECIES, NULL) != SPECIES_NONE && !GetMonData(mon, MON_DATA_IS_EGG, NULL)) {
             break;
         }
     }
@@ -6049,10 +6054,8 @@ static void Task_GetExp(SysTask *task, void *inData) {
         if (GetMonData(mon, MON_DATA_HP, NULL) && GetMonData(mon, MON_DATA_LEVEL, NULL) != 100) {
             if (data->ctx->unk_A4[side] & MaskOfFlagNo(slot)) {
                 totalExp = data->ctx->gainedExp;
-            }
-
-            if (itemEffect == HOLD_EFFECT_EXP_SHARE) {
-                totalExp += data->ctx->partyGainedExp;
+            } else {
+                totalExp = data->ctx->partyGainedExp; // Soul Link: party Exp. Share
             }
 
             if (itemEffect == HOLD_EFFECT_EXP_UP) {
@@ -6071,6 +6074,11 @@ static void Task_GetExp(SysTask *task, void *inData) {
                 }
                 // "{0} gained a boosted {1} Exp. Points!"
                 msg.id = msg_0197_00002;
+            }
+
+            // Soul Link: catch-up. A Pokémon 5+ levels under the cap learns x3 faster.
+            if (GetMonData(mon, MON_DATA_LEVEL, NULL) + 5 <= SoulLink_GetLevelCap()) {
+                totalExp *= 3;
             }
 
             // Soul Link: level cap. Never let a Pokémon gain experience past the cap.
