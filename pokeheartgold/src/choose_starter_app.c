@@ -1139,6 +1139,12 @@ static int getInput(struct ChooseStarterAppWork *work) {
             ret = CHOOSE_STARTER_INPUT_BACKED_OUT;
         }
     }
+    // Soul Link starter clause: the partner already has this one -> refused
+    if (ret == CHOOSE_STARTER_INPUT_CONFIRM_CHOICE
+        && SoulLink_StarterTaken(SoulLink_RunStarter(work->curSelection, sSpecies[work->curSelection]))) {
+        PlaySE(SEQ_SE_DP_CUSTOM06);
+        ret = 0;
+    }
     if (ret == CHOOSE_STARTER_INPUT_CHOSE_STARTER) {
         PlaySE(SEQ_SE_DP_BOX01);
     }

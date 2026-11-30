@@ -16,7 +16,7 @@
 
 #define SOULLINK_MAGIC_0       0x4C554F53 // "SOUL"
 #define SOULLINK_MAGIC_1       0x314B4E4C // "LNK1"
-#define SOULLINK_LAYOUT_VER    5
+#define SOULLINK_LAYOUT_VER    6
 
 #define SOULLINK_DEATH_LOG_LEN 8
 #define SOULLINK_KILL_QUEUE    8
@@ -88,7 +88,7 @@ typedef struct SoulLinkDeath {
 typedef struct SoulLinkPartyMon {
     u16 species;     // +0
     u8 level;        // +2
-    u8 flags;        // +3 bit0: dead, bit1: egg, bit2: bonus
+    u8 flags;        // +3 bit0: dead, bit1: egg, bit2: bonus, bit3: shiny
     u16 metLocation; // +4
     u16 hp;          // +6
     u16 maxHp;       // +8
@@ -119,6 +119,10 @@ typedef struct SoulLinkMonDetail {
 
 #define SOULLINK_OPT_NO_ZONE_RULE 1 // web option: disable the one-catch-per-area rule
 #define SOULLINK_OPT_ALWAYS_SHINY 2 // easter egg: every wild Pokémon is shiny
+#define SOULLINK_OPT_STARTER_CLAUSE 4 // can't pick a starter the partner already has
+#define SOULLINK_OPT_HARD_CATCH   8 // vanilla catch rates (no x1.5 boost)
+
+#define SOULLINK_NOTICE_STARTER_TAKEN 1 // gSoulLink.notice: the partner already has this starter
 
 // Unused event flags 0x850+ store "first encounter used" per map section.
 #define SOULLINK_ZONE_FLAG_BASE 0x850
@@ -156,11 +160,13 @@ typedef struct SoulLinkShared {
     u8 expPercent;                                 // 0x156 web -> game: experience multiplier (100 = x1, 0 = default)
     u8 options;                                    // 0x157 web -> game: SOULLINK_OPT_*
     u8 commandDone;                                // 0x158 incremented after each command
-    u8 unused2[3];                                 // 0x159
+    u8 unused2[2];                                 // 0x159
+    u8 notice;                                     // 0x15B game -> web: SOULLINK_NOTICE_*, cleared by the web
     // --- layout version 3 -------------------------------------------------
     u8 tradeSlot;                                  // 0x15C web -> game: party slot for the trade commands
     u8 tradeResult;                                // 0x15D game -> web: 1 ok, 2 failed
-    u16 unused3;                                   // 0x15E
+    s8 levelCapDelta;                              // 0x15E web -> game: added to the level cap (run event)
+    u8 trainerLevelPercent;                        // 0x15F web -> game: trainer levels in % (0/100 = normal)
     u8 tradeOut[SOULLINK_MON_SIZE];                // 0x160 game -> web: exported Pokémon
     u8 tradeIn[SOULLINK_MON_SIZE];                 // 0x24C web -> game: Pokémon to import
     // --- layout version 4 -------------------------------------------------
@@ -193,6 +199,10 @@ struct BattleSetup;
 void SoulLink_OnBattleStart(struct BattleSetup *setup);
 // TRUE if Poké Balls must fail in the current battle.
 BOOL SoulLink_IsCatchBlocked(void);
+// Trainer Pokémon level with the run event's percentage (trainer_data.c).
+u32 SoulLink_TrainerLevel(u32 level);
+// Starter clause (choose_starter_app.c): TRUE if the partner already has it.
+BOOL SoulLink_StarterTaken(u16 species);
 // Experience multiplier set from the web page (percent).
 u32 SoulLink_ApplyExpMultiplier(u32 exp);
 

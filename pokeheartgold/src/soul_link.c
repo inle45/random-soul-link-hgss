@@ -93,6 +93,11 @@ u32 SoulLink_GetLevelCap(void) {
     } else {
         cap = sKantoLevelCaps[kanto];
     }
+    if ((int)cap + gSoulLink.levelCapDelta < 2) {
+        cap = 2;
+    } else {
+        cap += gSoulLink.levelCapDelta;
+    }
     if (cap > MAX_LEVEL) {
         cap = MAX_LEVEL;
     }
@@ -291,7 +296,7 @@ static void UpdatePartySummary(Party *party) {
         out->species = GetMonData(mon, MON_DATA_SPECIES, NULL);
         out->level = GetMonData(mon, MON_DATA_LEVEL, NULL);
         out->flags = (BoxMonIsDead(Mon_GetBoxMon(mon)) ? 1 : 0) | (GetMonData(mon, MON_DATA_IS_EGG, NULL) ? 2 : 0)
-            | (BoxMonIsBonus(Mon_GetBoxMon(mon)) ? 4 : 0);
+            | (BoxMonIsBonus(Mon_GetBoxMon(mon)) ? 4 : 0) | (MonIsShiny(mon) ? 8 : 0);
         out->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
         out->linkKey = LinkKey(Mon_GetBoxMon(mon));
         out->hp = GetMonData(mon, MON_DATA_HP, NULL);
@@ -489,6 +494,23 @@ void SoulLink_OnBattleStart(BattleSetup *setup) {
 
 BOOL SoulLink_IsCatchBlocked(void) {
     return gSoulLink.catchBlocked != SOULLINK_CATCH_OK;
+}
+
+u32 SoulLink_TrainerLevel(u32 level) {
+    if (gSoulLink.trainerLevelPercent == 0 || gSoulLink.trainerLevelPercent == 100) {
+        return level;
+    }
+    level = (level * gSoulLink.trainerLevelPercent + 50) / 100;
+    return level < 1 ? 1 : (level > MAX_LEVEL ? MAX_LEVEL : level);
+}
+
+BOOL SoulLink_StarterTaken(u16 species) {
+    if (!(gSoulLink.options & SOULLINK_OPT_STARTER_CLAUSE) || species >= 512
+        || !(gSoulLink.partnerCaught[species >> 3] & (1 << (species & 7)))) {
+        return FALSE;
+    }
+    gSoulLink.notice = SOULLINK_NOTICE_STARTER_TAKEN;
+    return TRUE;
 }
 
 u32 SoulLink_ApplyExpMultiplier(u32 exp) {
