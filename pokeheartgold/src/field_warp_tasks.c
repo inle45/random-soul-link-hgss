@@ -249,7 +249,7 @@ void sub_02053038(FieldSystem *fieldSystem, BOOL isConnection) {
     if (weather == 9 && SysFlagDefogCheck(varsFlags) == TRUE) {
         weather = 0;
     }
-    if (weather == 11 && SysFlagFlashCheck(varsFlags) == TRUE) {
+    if (weather == 11) { // Soul Link: caves are always lit, no Flash needed
         weather = 12;
     }
     LocalFieldData_SetWeatherType(localFieldData, weather);

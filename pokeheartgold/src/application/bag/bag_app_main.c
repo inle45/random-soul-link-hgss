@@ -1876,7 +1876,7 @@ static BagAppState BagApp_UseTMHM(BagAppData *appData) {
     case 0: {
         u16 move = TMHMGetMove(appData->bagView->itemId);
         BufferMoveName(appData->msgFormat, 0, move);
-        if (MoveIsHM(move) == TRUE) {
+        if (MoveIsHM_Strict(move) == TRUE) {
             ReadMsgDataIntoString(appData->msgData, msg_0010_00060, appData->formattedStrbuf);
         } else {
             ReadMsgDataIntoString(appData->msgData, msg_0010_00059, appData->formattedStrbuf);

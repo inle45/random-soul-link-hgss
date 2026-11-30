@@ -1,3 +1,4 @@
+#include "constants/moves.h"
 #include "constants/balls.h"
 
 #include "field_system.h"
@@ -142,6 +143,28 @@ BOOL ScrCmd_GetPartySlotWithMove(ScriptContext *ctx) {
 
         if (GetMonData(mon, MON_DATA_MOVE1, NULL) == move || GetMonData(mon, MON_DATA_MOVE2, NULL) == move || GetMonData(mon, MON_DATA_MOVE3, NULL) == move || GetMonData(mon, MON_DATA_MOVE4, NULL) == move) {
             *slot = i;
+            break;
+        }
+    }
+
+    // Soul Link: field moves (HMs + Headbutt) work without teaching them; the
+    // first Pokémon that is not an egg does the job. Badges are still checked.
+    if (*slot == PARTY_SIZE) {
+        switch (move) {
+        case MOVE_CUT:
+        case MOVE_SURF:
+        case MOVE_STRENGTH:
+        case MOVE_ROCK_SMASH:
+        case MOVE_WATERFALL:
+        case MOVE_ROCK_CLIMB:
+        case MOVE_WHIRLPOOL:
+        case MOVE_HEADBUTT:
+            for (i = 0; i < partyCount; i++) {
+                if (!GetMonData(Party_GetMonByIndex(SaveArray_Party_Get(fieldSystem->saveData), i), MON_DATA_IS_EGG, NULL)) {
+                    *slot = i;
+                    break;
+                }
+            }
             break;
         }
     }

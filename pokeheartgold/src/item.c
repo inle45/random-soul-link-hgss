@@ -941,7 +941,14 @@ u16 TMHMGetMove(u16 itemId) {
     return sTMHMMoves[itemId];
 }
 
+// Soul Link: HM moves can be forgotten like any other move. The real check is
+// kept as MoveIsHM_Strict (used only for the bag's "booted up an HM" text).
 BOOL MoveIsHM(u16 moveId) {
+#pragma unused(moveId)
+    return FALSE;
+}
+
+BOOL MoveIsHM_Strict(u16 moveId) {
     u8 i;
 
     for (i = 0; i < NUM_HMS; i++) {

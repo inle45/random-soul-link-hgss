@@ -1,3 +1,5 @@
+#include "player_data.h"
+#include "constants/badge.h"
 #include "party_menu.h"
 
 #include "constants/maps.h"
@@ -1642,6 +1644,22 @@ static u8 sub_0207B0B0(PartyMenu *partyMenu, u8 *buf) {
                     buf[count] = fieldEffect;
                     ++count;
                     PartyMenu_ContextMenuAddFieldMove(partyMenu, move, fieldMoveIndex);
+                    ++fieldMoveIndex;
+                }
+            }
+            // Soul Link: Fly without teaching it (first Pokémon, Storm Badge)
+            if (partyMenu->partyMonIndex == 0 && fieldMoveIndex < 4 && partyMenu->args->fieldSystem != NULL
+                && PlayerProfile_TestBadgeFlag(Save_PlayerData_GetProfile(partyMenu->args->fieldSystem->saveData), BADGE_STORM)) {
+                BOOL knowsFly = FALSE;
+                for (i = 0; i < MAX_MON_MOVES; ++i) {
+                    if (GetMonData(pokemon, MON_DATA_MOVE1 + i, NULL) == MOVE_FLY) {
+                        knowsFly = TRUE;
+                    }
+                }
+                if (!knowsFly && MoveId_GetFieldEffectId(MOVE_FLY) != 0xFF) {
+                    buf[count] = MoveId_GetFieldEffectId(MOVE_FLY);
+                    ++count;
+                    PartyMenu_ContextMenuAddFieldMove(partyMenu, MOVE_FLY, fieldMoveIndex);
                     ++fieldMoveIndex;
                 }
             }

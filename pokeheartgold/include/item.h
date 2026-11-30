@@ -241,6 +241,7 @@ u16 TMHMGetMove(u16 itemId);
  * @returns: TRUE if it's an HM move, FALSE otherwise
  */
 BOOL MoveIsHM(u16 moveId);
+BOOL MoveIsHM_Strict(u16 moveId);
 
 /*
  * u8 ItemToTMHMId
