@@ -1,3 +1,4 @@
+#include "soul_link.h"
 #include "choose_starter_app.h"
 
 #include "global.h"
@@ -373,7 +374,7 @@ BOOL ChooseStarter_Main(OverlayManager *ovy, int *state) {
                 printMsgOnWinEx(work->winTop, work->heapID, FALSE, msg_0190, msg_0190_00004 + work->curSelection, MAKE_TEXT_COLOR(1, 2, 15), 0, &baseTrans);
                 String_Delete(baseTrans);
             }
-            PlayCry(sSpecies[work->curSelection], FALSE);
+            PlayCry(SoulLink_RunStarter(work->curSelection, sSpecies[work->curSelection]), FALSE);
             printMsgOnBottom(work, msg_0190_00007);
             GfGfx_EngineATogglePlanes(GX_PLANEMASK_BG1, GF_PLANE_TOGGLE_ON);
             GfGfx_EngineATogglePlanes(GX_PLANEMASK_BG2, GF_PLANE_TOGGLE_ON);
@@ -427,7 +428,7 @@ BOOL ChooseStarter_Main(OverlayManager *ovy, int *state) {
             printMsgOnWinEx(work->winTop, work->heapID, FALSE, msg_0190, msg_0190_00004 + work->curSelection, MAKE_TEXT_COLOR(1, 2, 15), 0, &sp10);
             String_Delete(sp10);
         }
-        PlayCry(sSpecies[work->curSelection], 0);
+        PlayCry(SoulLink_RunStarter(work->curSelection, sSpecies[work->curSelection]), 0);
         if (work->state != SELECT_STATE_INSPECT) {
             GfGfx_EngineATogglePlanes(GX_PLANEMASK_BG1, GF_PLANE_TOGGLE_ON);
             GfGfx_EngineATogglePlanes(GX_PLANEMASK_BG2, GF_PLANE_TOGGLE_ON);

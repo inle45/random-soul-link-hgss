@@ -30,6 +30,7 @@ import json
 import random
 import re
 import shutil
+import struct
 import sys
 from pathlib import Path
 
@@ -47,15 +48,17 @@ HEADBUTT = "files/arc/headbutt.json"
 TRAINERS = "files/poketool/trainer/trainers.json"
 PERSONAL = "files/poketool/personal/personal.json"
 EVOS = "files/poketool/personal/evo.json"
-STARTER_SRC = ["src/choose_starter.c", "src/choose_starter_app.c"]
 STARTER_TEXT = "files/msgdata/msg/msg_0190.json"
 SPECIES_H = "include/constants/species.h"
 SPECIES_NAMES = "files/msgdata/msg/msg_0237.json"
 
-CONFIG_H = "include/soullink_config.h"
-HIDDEN_ITEMS = "src/data/fieldmap/hidden_items.h"
+HIDDEN_ITEMS = "src/data/fieldmap/hidden_items.h"   # read only: the items go to run.bin
+RUN_BIN = "files/soullink/run.bin"                   # per-run settings read by the game
+SAFARI = "files/arc/safari_enc.narc"
+BUG_CONTEST = "files/data/mushi/mushi_encount.csv"
 
-MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, CONFIG_H, HIDDEN_ITEMS] + STARTER_SRC + gacha.MANAGED_FILES
+# Only data files: a new run never changes the code, so run patches stay small.
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, RUN_BIN, SAFARI, BUG_CONTEST] + gacha.MANAGED_FILES
 
 # Hidden items: rare balls and useful stuff (no revives: dead is dead).
 HIDDEN_ITEM_POOL = [
@@ -70,6 +73,8 @@ HIDDEN_ITEM_POOL = [
 
 VANILLA_STARTERS = ["SPECIES_CHIKORITA", "SPECIES_CYNDAQUIL", "SPECIES_TOTODILE"]
 VANILLA_STARTER_TYPES = ["Grass", "Fire", "Water"]
+VANILLA_FOSSILS = ["SPECIES_AERODACTYL", "SPECIES_OMANYTE", "SPECIES_KABUTO", "SPECIES_LILEEP",
+                   "SPECIES_ANORITH", "SPECIES_SHIELDON", "SPECIES_CRANIDOS"]  # scrcmd_fossils.c order
 
 LEGENDARY_DEX = {
     144, 145, 146, 150, 151,
@@ -278,12 +283,7 @@ def randomize_starters(dex, picker, rng):
     starters = pick_starters(dex, picker, rng)
     consts = [dex.const(n) for n in starters]
 
-    for rel in STARTER_SRC:
-        path = GAME / rel
-        text = path.read_text()
-        for old, new in zip(VANILLA_STARTERS, consts):
-            text = text.replace(old + ",", new + ",")
-        path.write_text(text)
+    del consts  # the game reads them from run.bin
 
     # "So, you like CHIKORITA,\n the Grass-type Pokémon?" etc.
     msgs = load_json(STARTER_TEXT)
@@ -484,23 +484,81 @@ def fill_boss_teams(dex, picker, data, themed):
         }.get(trainer["type"], trainer["type"])
 
 
+def hidden_item_entries():
+    return re.findall(r"\{ (ITEM_\w+),", (GAME / HIDDEN_ITEMS).read_text())
+
+
 def randomize_hidden_items(rng):
-    path = GAME / HIDDEN_ITEMS
-    text = path.read_text()
+    """Item number for each hidden item, in hidden_items.h order."""
     items_h = (GAME / "include/constants/items.h").read_text()
-    pool = [(i, w) for i, w in HIDDEN_ITEM_POOL if w and re.search(rf"#define {i}\b", items_h)]
+    item_num = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define (ITEM_\w+)\s+(\d+)\b", items_h)}
+    pool = [(i, w) for i, w in HIDDEN_ITEM_POOL if w and i in item_num]
     names, weights = zip(*pool)
-    entries = list(re.finditer(r"\{ (ITEM_\w+),(\s*)", text))
+    entries = hidden_item_entries()
     master = rng.randrange(len(entries))  # exactly one Master Ball somewhere
-    out, last = [], 0
-    for k, m in enumerate(entries):
-        item = "ITEM_MASTER_BALL" if k == master else rng.choices(names, weights)[0]
-        out.append(text[last:m.start(1)])
-        out.append(item + ",")
-        out.append(" " * max(1, len(m.group(1)) + len(m.group(2)) + 1 - len(item) - 1))
-        last = m.end()
-    out.append(text[last:])
-    path.write_text("".join(out))
+    return [item_num["ITEM_MASTER_BALL"] if k == master else item_num[rng.choices(names, weights)[0]]
+            for k in range(len(entries))]
+
+
+def write_run_bin(dex, starters=None, togepi=None, fossils=None, hidden=None, name=None, gender=0):
+    """files/soullink/run.bin, layout = SoulLinkRunConfig (include/soul_link.h)."""
+    starters = starters or [dex.num(c) for c in VANILLA_STARTERS]
+    togepi = togepi or dex.num("SPECIES_TOGEPI")
+    fossils = fossils or [dex.num(c) for c in VANILLA_FOSSILS]
+    hidden = (hidden or [])[:256]
+    name_codes = (encode_name(name) if name else [0xFFFF])[:8]
+    data = struct.pack("<I3HH7HH8HBBH", 0x31524C53, *starters, togepi, *fossils,
+                       1 if name else 0, *(name_codes + [0] * (8 - len(name_codes))),
+                       gender, 0, len(hidden))
+    data += struct.pack(f"<{len(hidden)}H", *hidden) + b"\0" * (2 * (256 - len(hidden)))
+    assert len(data) == 0x230
+    (GAME / RUN_BIN).write_bytes(data)
+
+
+def randomize_safari(dex, picker):
+    """Safari Zone: one species mapping per area (similar strength), edited in place."""
+    path = GAME / SAFARI
+    data = bytearray(path.read_bytes())
+    off = struct.unpack_from("<H", data, 12)[0]
+    btaf_size, count = struct.unpack_from("<IH", data, off + 4)
+    entries = [struct.unpack_from("<II", data, off + 12 + 8 * i) for i in range(count)]
+    btnf = off + btaf_size
+    base = btnf + struct.unpack_from("<I", data, btnf + 4)[0] + 8
+    for a, b in entries:
+        m = base + a
+        mapping, used = {}, set()
+        slots = []
+        pos = 8
+        for t in range(5):
+            nb = data[m + t]
+            slots += [pos + 4 * k for k in range(30)]
+            pos += 120
+            slots += [pos + 4 * k for k in range(3 * nb)]
+            pos += 12 * nb + 4 * nb
+        for sl in slots:
+            sp = struct.unpack_from("<H", data, m + sl)[0]
+            if 1 <= sp <= 493:
+                if sp not in mapping:
+                    mapping[sp] = picker.similar(sp, 0.20, exclude=used)
+                    used.add(mapping[sp])
+                struct.pack_into("<H", data, m + sl, mapping[sp])
+    path.write_bytes(bytes(data))
+
+
+def randomize_bug_contest(dex, picker):
+    """Bug-Catching Contest: Bug-type Pokémon of similar strength."""
+    path = GAME / BUG_CONTEST
+    lines = path.read_text().split("\n")
+    mapping, out = {}, []
+    for line in lines:
+        cells = line.split(",")
+        num = dex.num(cells[0]) if cells and cells[0].startswith("SPECIES_") else None
+        if num:
+            if num not in mapping:
+                mapping[num] = picker.similar(num, 0.25, exclude=set(mapping.values()), type_="Bug")
+            cells[0] = dex.const(mapping[num])
+        out.append(",".join(cells))
+    path.write_text("\n".join(out))
 
 
 def apply_movesets(dex, data):
@@ -543,15 +601,6 @@ def encode_name(name):
     return codes + [0xFFFF]
 
 
-def write_config(name, gender):
-    path = GAME / CONFIG_H
-    text = path.read_text()
-    codes = ", ".join(f"0x{c:03X}" for c in encode_name(name))
-    text = re.sub(r"#define SOULLINK_PLAYER_NAME .*", f"#define SOULLINK_PLAYER_NAME {{ {codes} }} // \"{name}\"", text)
-    text = re.sub(r"#define SOULLINK_PLAYER_GENDER \d+", f"#define SOULLINK_PLAYER_GENDER {gender}", text)
-    path.write_text(text)
-
-
 # ---------------------------------------------------------------------------
 
 def main():
@@ -572,7 +621,9 @@ def main():
     ap.add_argument("--no-statics", action="store_true", help="keep vanilla static encounters")
     ap.add_argument("--no-gifts", action="store_true", help="keep vanilla gift Pokémon and Eggs")
     ap.add_argument("--no-trades", action="store_true", help="keep vanilla in-game trades")
-    ap.add_argument("--name", default="Ethan", help="player name (the intro is skipped)")
+    ap.add_argument("--no-safari", action="store_true", help="keep the vanilla Safari Zone")
+    ap.add_argument("--no-bug-contest", action="store_true", help="keep the vanilla Bug-Catching Contest")
+    ap.add_argument("--name", help="player name baked in run.bin (default: set by the web page, else Ethan)")
     ap.add_argument("--girl", action="store_true", help="play as Lyra instead of Ethan")
     args = ap.parse_args()
 
@@ -581,6 +632,7 @@ def main():
 
     backup_and_restore()
     if args.restore:
+        write_run_bin(Dex())
         (GAME / "soullink_seed.txt").unlink(missing_ok=True)
         print("Original data restored.")
         return
@@ -588,14 +640,15 @@ def main():
         ap.error("--seed is required (or --restore)")
 
     dex = Dex()
-    write_config(args.name, 1 if args.girl else 0)
-    summary = [f"seed: {args.seed}", f"player: {args.name}"]
+    summary = [f"seed: {args.seed}"]
+    run = {"name": args.name, "gender": 1 if args.girl else 0}
 
     starter_map = {}
     if not args.no_starters:
         rng = random.Random(f"{args.seed}/starters")
         starters = randomize_starters(dex, Picker(dex, rng, args.legendaries), rng)
         starter_map = starter_line_mapping(dex, starters)
+        run["starters"] = starters
         summary.append("starters: " + ", ".join(dex.names[n] for n in starters))
     if not args.no_wild:
         rng = random.Random(f"{args.seed}/wild")
@@ -618,7 +671,7 @@ def main():
         save_json(TRAINERS, data)
         summary.append("easter egg trainers: " + ", ".join(n for n, _ in EASTER_EGG_TRAINERS.values()))
     if not args.no_hidden_items:
-        randomize_hidden_items(random.Random(f"{args.seed}/items"))
+        run["hidden"] = randomize_hidden_items(random.Random(f"{args.seed}/items"))
         summary.append("hidden items: rare balls, held items and one Master Ball")
     if not args.no_movesets:
         data = load_json(TRAINERS)
@@ -628,10 +681,19 @@ def main():
 
     if not (args.no_statics and args.no_gifts and args.no_trades):
         g = gacha.Gacha(dex, random.Random(f"{args.seed}/gacha"), LEGENDARY_DEX, BANNED_DEX)
-        details = gacha.randomize_gacha(GAME, dex, g, not args.no_statics, not args.no_gifts, not args.no_trades)
+        details = gacha.randomize_gacha(GAME, dex, g, not args.no_statics, not args.no_gifts, not args.no_trades, run)
         summary.append("gacha: statics/gifts/trades randomized, trades accept any Pokémon")
         summary.extend("  " + d for d in details)
 
+    if not args.no_safari:
+        randomize_safari(dex, Picker(dex, random.Random(f"{args.seed}/safari"), args.legendaries))
+        summary.append("safari zone: randomized (similar strength)")
+    if not args.no_bug_contest:
+        randomize_bug_contest(dex, Picker(dex, random.Random(f"{args.seed}/contest"), args.legendaries))
+        summary.append("bug contest: Bug-type Pokémon randomized")
+
+    write_run_bin(dex, run.get("starters"), run.get("togepi"), run.get("fossils"), run.get("hidden"),
+                  run["name"], run["gender"])
     (GAME / "soullink_seed.txt").write_text("\n".join(summary) + "\n")
     print("\n".join(summary))
     print("Now build the ROM: cd pokeheartgold && make")

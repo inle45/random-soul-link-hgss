@@ -16,13 +16,44 @@
 
 #define SOULLINK_MAGIC_0       0x4C554F53 // "SOUL"
 #define SOULLINK_MAGIC_1       0x314B4E4C // "LNK1"
-#define SOULLINK_LAYOUT_VER    3
+#define SOULLINK_LAYOUT_VER    4
 
 #define SOULLINK_DEATH_LOG_LEN 8
 #define SOULLINK_KILL_QUEUE    8
 
 // Marking used to flag a Pokémon as dead (Nuzlocke). Bit 5 = diamond.
 #define SOULLINK_DEAD_MARKING  (1 << 5)
+// Bonus Pokémon (static encounters, gifts, Eggs, Game Corner, in-game trades):
+// they don't use an area and are not linked to the partner. Bit 4 = star.
+#define SOULLINK_BONUS_MARKING (1 << 4)
+
+// Per-run settings written by the randomizer (files/soullink/run.bin), so a
+// new run only changes data files, never code.
+#define SOULLINK_RUN_MAGIC      0x31524C53 // "SLR1"
+#define SOULLINK_RUN_HIDDEN_MAX 256
+#define SOULLINK_RUN_FLAG_NAME  1 // playerName/playerGender are valid (written by the web page)
+
+typedef struct SoulLinkRunConfig {
+    u32 magic;                              // 0x00
+    u16 starters[3];                        // 0x04 Johto starters (Elm's lab)
+    u16 togepiEgg;                          // 0x0A Mr. Pokémon's Egg
+    u16 fossils[7];                         // 0x0C same order as sFossilPokemonMap
+    u16 flags;                              // 0x1A SOULLINK_RUN_FLAG_*
+    u16 playerName[8];                      // 0x1C game charset, EOS-terminated
+    u8 playerGender;                        // 0x2C
+    u8 unused;                              // 0x2D
+    u16 hiddenCount;                        // 0x2E
+    u16 hiddenItems[SOULLINK_RUN_HIDDEN_MAX]; // 0x30 item of each hidden item (sHiddenItemParam order)
+} SoulLinkRunConfig; // size 0x230
+
+// NULL when the file is missing (vanilla values are used then).
+const SoulLinkRunConfig *SoulLink_GetRunConfig(void);
+u16 SoulLink_RunStarter(int i, u16 vanilla);
+u16 SoulLink_RunTogepiEgg(u16 vanilla);
+u16 SoulLink_RunFossil(int i, u16 vanilla);
+u16 SoulLink_RunHiddenItem(int i, u16 vanilla);
+// Flags a Pokémon as a bonus (see SOULLINK_BONUS_MARKING).
+void SoulLink_MarkBonus(Pokemon *mon);
 
 // Unused save vars 0x4152-0x415F are reserved for Soul Link.
 #define VAR_SOULLINK_REPEL_REQUEST 0x4152 // item id set by the repel script
@@ -53,7 +84,7 @@ typedef struct SoulLinkDeath {
 typedef struct SoulLinkPartyMon {
     u16 species;     // +0
     u8 level;        // +2
-    u8 flags;        // +3 bit0: dead, bit1: egg
+    u8 flags;        // +3 bit0: dead, bit1: egg, bit2: bonus
     u16 metLocation; // +4
     u16 hp;          // +6
     u16 maxHp;       // +8
@@ -80,6 +111,7 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CATCH_OK        0
 #define SOULLINK_CATCH_ZONE_USED 1 // first encounter of this area already happened
 #define SOULLINK_CATCH_DUPE      2 // species already caught (dupes clause: search again)
+#define SOULLINK_CATCH_PARTNER_DUPE 3 // species already caught by the partner (search again)
 
 #define SOULLINK_OPT_NO_ZONE_RULE 1 // web option: disable the one-catch-per-area rule
 #define SOULLINK_OPT_ALWAYS_SHINY 2 // easter egg: every wild Pokémon is shiny
@@ -127,7 +159,10 @@ typedef struct SoulLinkShared {
     u16 unused3;                                   // 0x15E
     u8 tradeOut[SOULLINK_MON_SIZE];                // 0x160 game -> web: exported Pokémon
     u8 tradeIn[SOULLINK_MON_SIZE];                 // 0x24C web -> game: Pokémon to import
-} SoulLinkShared; // size 0x338
+    // --- layout version 4 -------------------------------------------------
+    u8 caught[64];                                 // 0x338 game -> web: Pokédex caught flags, bit n = species n
+    u8 partnerCaught[64];                          // 0x378 web -> game: the partner's flags (dupes clause)
+} SoulLinkShared; // size 0x3B8
 
 extern SoulLinkShared gSoulLink;
 

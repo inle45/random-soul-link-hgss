@@ -1,3 +1,4 @@
+#include "soul_link.h"
 #include "start_menu.h"
 #define _IN_FIELDMAP_C
 
@@ -503,7 +504,7 @@ BOOL GetHiddenItemParams(ScriptEnvironment *env, u16 script) {
         return FALSE;
     }
 
-    *var_8000 = table[i].itemId;
+    *var_8000 = SoulLink_RunHiddenItem(i, table[i].itemId);
     *var_8001 = table[i].quantity;
     *var_8002 = HiddenItemScriptNoToFlagId(script);
     return TRUE;

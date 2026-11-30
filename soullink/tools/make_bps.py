@@ -12,6 +12,8 @@ import zlib
 BLOCK = 64     # bytes hashed for a lookup
 ALIGN = 512    # NitroFS files start on 512-byte boundaries
 MIN_RUN = 32
+SEARCH_STEP = 32   # literal bytes between two window searches
+WINDOW = 64 * 1024
 
 
 def varint(n):
@@ -82,11 +84,24 @@ def make(src, tgt):
                 if n >= MIN_RUN:
                     best_src, best_len = cand, n
 
+        # 4. data shifted by a few bytes/KB inside a file (e.g. a text archive
+        #    where one message got longer): search a window around t.
+        if best_len == 0 and t % SEARCH_STEP == 0 and t + BLOCK <= len(tgt):
+            lo, hi = max(0, t - WINDOW), min(len(src), t + WINDOW + BLOCK)
+            key = tgt[t:t + MIN_RUN]
+            cand = src.find(key, lo, hi)
+            while cand >= 0:
+                n = match_len(src, cand, tgt, t, min(len(src) - cand, len(tgt) - t))
+                if n >= MIN_RUN * 2:
+                    best_src, best_len = cand, n
+                    break
+                cand = src.find(key, cand + 1, hi)
+
         if best_len == 0:
             if literal_start is None:
                 literal_start = t
             # skip ahead to the next boundary where a lookup is possible
-            nxt = min(len(tgt), (t // ALIGN + 1) * ALIGN)
+            nxt = min(len(tgt), (t // SEARCH_STEP + 1) * SEARCH_STEP)
             # but stop early if the same-offset data matches again
             t2 = t + 1
             while t2 < nxt:

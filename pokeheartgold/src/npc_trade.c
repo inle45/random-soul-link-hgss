@@ -1,3 +1,4 @@
+#include "soul_link.h"
 #include "npc_trade.h"
 
 #include "global.h"
@@ -230,5 +231,6 @@ static void _CreateTradeMon(Pokemon *mon, NPCTrade *trade_dat, u32 level, NpcTra
     MonSetTrainerMemo(mon, NULL, met_level_strat, mapsec, heapID);
 
     CalcMonLevelAndStats(mon);
+    SoulLink_MarkBonus(mon);
     GF_ASSERT(!MonIsShiny(mon));
 }

@@ -25,6 +25,7 @@
 #include "pokedex.h"
 #include "script_manager.h"
 #include "use_item_on_mon.h"
+#include "filesystem.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
 // script can find the block before the overworld is even loaded.
@@ -114,6 +115,65 @@ u32 SoulLink_GetMaxExpForMon(Pokemon *mon) {
 // Nuzlocke deaths / soul link
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Per-run config (files/soullink/run.bin)
+// ---------------------------------------------------------------------------
+
+static SoulLinkRunConfig sRunConfig;
+static u8 sRunConfigState; // 0 not loaded, 1 ok, 2 missing
+
+const SoulLinkRunConfig *SoulLink_GetRunConfig(void) {
+    if (sRunConfigState == 0) {
+        FSFile file;
+        sRunConfigState = 2;
+        FS_InitFile(&file);
+        if (FS_OpenFile(&file, "soullink/run.bin")) {
+            if (FS_ReadFile(&file, &sRunConfig, sizeof(sRunConfig)) == sizeof(sRunConfig) && sRunConfig.magic == SOULLINK_RUN_MAGIC) {
+                sRunConfigState = 1;
+            }
+            FS_CloseFile(&file);
+        }
+    }
+    return sRunConfigState == 1 ? &sRunConfig : NULL;
+}
+
+static u16 RunSpecies(u16 species, u16 vanilla) {
+    return (species != SPECIES_NONE && species <= SPECIES_ARCEUS) ? species : vanilla;
+}
+
+u16 SoulLink_RunStarter(int i, u16 vanilla) {
+    const SoulLinkRunConfig *cfg = SoulLink_GetRunConfig();
+    return cfg != NULL && i >= 0 && i < 3 ? RunSpecies(cfg->starters[i], vanilla) : vanilla;
+}
+
+u16 SoulLink_RunTogepiEgg(u16 vanilla) {
+    const SoulLinkRunConfig *cfg = SoulLink_GetRunConfig();
+    return cfg != NULL ? RunSpecies(cfg->togepiEgg, vanilla) : vanilla;
+}
+
+u16 SoulLink_RunFossil(int i, u16 vanilla) {
+    const SoulLinkRunConfig *cfg = SoulLink_GetRunConfig();
+    return cfg != NULL && i >= 0 && i < 7 ? RunSpecies(cfg->fossils[i], vanilla) : vanilla;
+}
+
+u16 SoulLink_RunHiddenItem(int i, u16 vanilla) {
+    const SoulLinkRunConfig *cfg = SoulLink_GetRunConfig();
+    if (cfg == NULL || i < 0 || i >= cfg->hiddenCount || i >= SOULLINK_RUN_HIDDEN_MAX || cfg->hiddenItems[i] == ITEM_NONE) {
+        return vanilla;
+    }
+    return cfg->hiddenItems[i];
+}
+
+void SoulLink_MarkBonus(Pokemon *mon) {
+    u8 markings = GetMonData(mon, MON_DATA_MARKINGS, NULL);
+    markings |= SOULLINK_BONUS_MARKING;
+    SetMonData(mon, MON_DATA_MARKINGS, &markings);
+}
+
+static BOOL BoxMonIsBonus(BoxPokemon *boxMon) {
+    return (GetBoxMonData(boxMon, MON_DATA_MARKINGS, NULL) & SOULLINK_BONUS_MARKING) != 0;
+}
+
 static BOOL BoxMonIsDead(BoxPokemon *boxMon) {
     return (GetBoxMonData(boxMon, MON_DATA_MARKINGS, NULL) & SOULLINK_DEAD_MARKING) != 0;
 }
@@ -149,7 +209,9 @@ static void ScanPartyForDeaths(Party *party) {
             continue;
         }
         BoxMonSetDead(boxMon);
-        RecordDeath(mon);
+        if (!BoxMonIsBonus(boxMon)) {
+            RecordDeath(mon);
+        }
     }
 }
 
@@ -164,7 +226,7 @@ static void KillLinkedMons(SaveData *saveData, u16 location) {
             continue;
         }
         BoxPokemon *boxMon = Mon_GetBoxMon(mon);
-        if (BoxMonIsDead(boxMon) || GetMonData(mon, MON_DATA_MET_LOCATION, NULL) != location) {
+        if (BoxMonIsDead(boxMon) || BoxMonIsBonus(boxMon) || GetMonData(mon, MON_DATA_MET_LOCATION, NULL) != location) {
             continue;
         }
         u16 hp = 0;
@@ -181,7 +243,7 @@ static void KillLinkedMons(SaveData *saveData, u16 location) {
             if (GetBoxMonData(boxMon, MON_DATA_SPECIES, NULL) == SPECIES_NONE || GetBoxMonData(boxMon, MON_DATA_IS_EGG, NULL)) {
                 continue;
             }
-            if (BoxMonIsDead(boxMon) || GetBoxMonData(boxMon, MON_DATA_MET_LOCATION, NULL) != location) {
+            if (BoxMonIsDead(boxMon) || BoxMonIsBonus(boxMon) || GetBoxMonData(boxMon, MON_DATA_MET_LOCATION, NULL) != location) {
                 continue;
             }
             BoxMonSetDead(boxMon);
@@ -217,7 +279,8 @@ static void UpdatePartySummary(Party *party) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
         out->species = GetMonData(mon, MON_DATA_SPECIES, NULL);
         out->level = GetMonData(mon, MON_DATA_LEVEL, NULL);
-        out->flags = (BoxMonIsDead(Mon_GetBoxMon(mon)) ? 1 : 0) | (GetMonData(mon, MON_DATA_IS_EGG, NULL) ? 2 : 0);
+        out->flags = (BoxMonIsDead(Mon_GetBoxMon(mon)) ? 1 : 0) | (GetMonData(mon, MON_DATA_IS_EGG, NULL) ? 2 : 0)
+            | (BoxMonIsBonus(Mon_GetBoxMon(mon)) ? 4 : 0);
         out->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
         out->hp = GetMonData(mon, MON_DATA_HP, NULL);
         out->maxHp = GetMonData(mon, MON_DATA_MAX_HP, NULL);
@@ -390,7 +453,8 @@ void SoulLink_OnBattleStart(BattleSetup *setup) {
     }
     SaveData *saveData = SaveData_Get();
     Pokemon *wild = Party_GetMonByIndex(setup->party[BATTLER_ENEMY], 0);
-    if (wild == NULL || MonIsShiny(wild) || !PlayerHasPokeBalls(saveData)) {
+    // Static encounters are bonus Pokémon: free catch, no area used.
+    if (wild == NULL || MonIsShiny(wild) || BoxMonIsBonus(Mon_GetBoxMon(wild)) || !PlayerHasPokeBalls(saveData)) {
         return;
     }
     SaveVarsFlags *flags = Save_VarsFlags_Get(saveData);
@@ -399,8 +463,13 @@ void SoulLink_OnBattleStart(BattleSetup *setup) {
         gSoulLink.catchBlocked = SOULLINK_CATCH_ZONE_USED;
         return;
     }
-    if (Pokedex_CheckMonCaughtFlag(Save_Pokedex_Get(saveData), GetMonData(wild, MON_DATA_SPECIES, NULL))) {
+    u16 species = GetMonData(wild, MON_DATA_SPECIES, NULL);
+    if (Pokedex_CheckMonCaughtFlag(Save_Pokedex_Get(saveData), species)) {
         gSoulLink.catchBlocked = SOULLINK_CATCH_DUPE;
+        return;
+    }
+    if (species < 512 && (gSoulLink.partnerCaught[species >> 3] & (1 << (species & 7)))) {
+        gSoulLink.catchBlocked = SOULLINK_CATCH_PARTNER_DUPE;
         return;
     }
     Save_VarsFlags_SetFlagInArray(flags, flag);
@@ -492,6 +561,16 @@ static void UpdateStats(SaveData *saveData) {
         }
     }
     gSoulLink.zonesUsed = zones;
+
+    Pokedex *pokedex = Save_Pokedex_Get(saveData);
+    for (u16 species = 1; species <= SPECIES_ARCEUS; species++) {
+        u8 bit = 1 << (species & 7);
+        if (Pokedex_CheckMonCaughtFlag(pokedex, species)) {
+            gSoulLink.caught[species >> 3] |= bit;
+        } else {
+            gSoulLink.caught[species >> 3] &= ~bit;
+        }
+    }
 
     IGT *igt = Save_PlayerData_GetIGTAddr(saveData);
     gSoulLink.playSeconds = GetIGTHours(igt) * 3600 + GetIGTMinutes(igt) * 60 + GetIGTSeconds(igt);

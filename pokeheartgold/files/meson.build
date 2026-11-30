@@ -100,4 +100,5 @@ subdir('msgdata')
 #Scripts must come after msgdata
 subdir('fielddata')
 subdir('battledata')
+subdir('soullink')
 

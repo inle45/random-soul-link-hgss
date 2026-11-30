@@ -4,6 +4,7 @@
 #include "bag.h"
 #include "field_system.h"
 #include "scrcmd.h"
+#include "soul_link.h"
 
 static const u16 sFossilPokemonMap[7][2] = {
     { ITEM_OLD_AMBER,    SPECIES_AERODACTYL },
@@ -36,7 +37,7 @@ BOOL ScrCmd_GetFossilPokemon(ScriptContext *ctx) {
     *ret_ptr = 0;
     for (u16 i = 0; i < NELEMS(sFossilPokemonMap); i++) {
         if (fossil_id == sFossilPokemonMap[i][0]) {
-            *ret_ptr = sFossilPokemonMap[i][1];
+            *ret_ptr = SoulLink_RunFossil(i, sFossilPokemonMap[i][1]);
             break;
         }
     }

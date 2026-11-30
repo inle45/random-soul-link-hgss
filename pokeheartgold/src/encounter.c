@@ -548,6 +548,7 @@ void SetupAndStartWildBattle(TaskManager *taskManager, u16 species, u8 level, u3
     setup = BattleSetup_New(HEAP_ID_FIELD2, BATTLE_TYPE_NONE);
     BattleSetup_InitFromFieldSystem(setup, fieldSystem);
     FieldSystem_GenerateSingleWildPokemon(fieldSystem, species, level, shiny, setup);
+    SoulLink_MarkBonus(Party_GetMonByIndex(setup->party[BATTLER_ENEMY], 0));
 
     if (canFlee) {
         setup->battleSpecial |= 8;
@@ -568,6 +569,7 @@ void SetupAndStartFatefulWildBattle(TaskManager *taskManager, u16 species, u8 le
     u32 var = 1;
 
     SetMonData(Party_GetMonByIndex(setup->party[BATTLER_ENEMY], 0), MON_DATA_FATEFUL_ENCOUNTER, &var);
+    SoulLink_MarkBonus(Party_GetMonByIndex(setup->party[BATTLER_ENEMY], 0));
 
     if (canRun) {
         setup->battleSpecial |= 8;

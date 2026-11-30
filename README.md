@@ -11,17 +11,24 @@ Un **Soul Link Nuzlocke randomisé à deux**, construit sur la décompilation
 - **Mort liée automatique** : quand un de tes Pokémon tombe K.O., il est marqué
   mort (marque ♦). Le Pokémon de ton partenaire capturé **au même endroit**
   meurt aussi, dans son équipe comme dans son PC.
-- **Randomizer intégré** : Pokémon sauvages, starters et dresseurs, choisis
-  avec une graine.
+- **Randomizer intégré** : Pokémon sauvages, starters, dresseurs, Parc Safari,
+  Concours de Capture, fossiles et objets cachés. **Chaque nouvelle run est
+  re-randomisée** (réserve de dizaines de runs prêtes : le reset est
+  instantané et synchronisé pour les deux).
+- **Même ROM ou pas** (réglage) : par défaut vous avez la même randomisation
+  (mêmes dresseurs, mêmes Pokémon). La clause des doublons vaut **entre vous
+  deux** : on ne peut pas capturer une espèce que l'autre a déjà (la zone reste
+  libre).
 - **Mode gacha** : les Pokémon fixes (légendaires, Ronflex, Simularbre,
   Léviator rouge…), les Pokémon donnés (Évoli, starters de Kanto et Hoenn,
   lots du Casino, œufs dont celui de M. Pokémon) et les échanges in-game sont
-  tirés au sort (4 % de chance de légendaire). Les PNJ d'échange acceptent
+  tirés au sort (4 % de chance de légendaire). Ce sont des **bonus ★** : ils
+  ne prennent pas de zone et ne sont liés à personne. Les PNJ d'échange acceptent
   **n'importe quel Pokémon** (pas d'œuf) et ne disent pas ce qu'ils donnent
   (« my surprise »).
 - **Casinos mystère** : au comptoir des lots (Doublonville et Céladopole), les
   Pokémon coûtent 0 jeton mais sont cachés derrière « MYSTERY BALL A/B/C ».
-  Un seul choix par casino, et chaque casino est **sa propre zone** de lien.
+  Un seul choix par casino (bonus ★, sans lien).
 - **Tableau de bord web** : les deux équipes, les paires par route et le cimetière.
 
 ```
@@ -60,14 +67,17 @@ paires et le cimetière.
 - **❤️ Soigner / 💻 PC / 📖 Réapprendre** : utilisables n’importe où, dès que tu peux te déplacer.
 - **1 capture par zone** : seule la première rencontre de chaque zone peut être capturée (dès que tu as des Poké Balls). Doublon (espèce déjà capturée) : la zone reste libre, cherche autre chose. Shiny : toujours capturable. Un bandeau rouge s’affiche en combat quand la capture est impossible.
 - **Alarme** : quand un Pokémon de l’autre passe dans le rouge en combat, ça sonne chez toi.
-- **Fin de run** : quand toute l’équipe d’un joueur est morte, les deux voient le bilan (badges, dresseurs battus, morts, temps). **Nouvelle run** passe à la run suivante pour vous deux (nouvelles graines ; la run 3 n’a que des légendaires ; parfois un événement « tout shiny »).
+- **Fin de run** : quand toute l’équipe d’un joueur est morte, les deux voient le bilan (badges, dresseurs battus, morts, temps). **Nouvelle run** relance tout de suite une run re-randomisée pour vous deux : le téléphone de l’autre recharge tout seul (une run sur 7 n’a que des légendaires ; parfois un événement « tout shiny »).
 - **Échanges** : dans le panneau Équipes, tu peux échanger un de tes Pokémon contre celui de l’autre **capturé au même endroit** (la paire reste liée), **3 fois maximum par run**. L’autre doit accepter, et vous devez être tous les deux connectés et libres de bouger. Le Pokémon reçu devient le tien (il t’obéit).
 - **Vue spectateur** (dans Réglages) : une page à ouvrir sur un 2e écran ou un PC pour suivre les deux runs en direct.
 - **Réglages** : multiplicateur d’XP, règle de capture, alarme, saut d’images pour les téléphones lents.
 
 ### Outil de réglages du randomizer
 
-Dans l’appli GitHub (ou github.com) : onglet **Actions** → **Construire les runs** → **Run workflow**. Choisis la graine et les options (sauvages totalement aléatoires, légendaires, boss à 6, attaques intelligentes, objets cachés, dresseurs easter egg) et lance. Environ 30 à 45 minutes plus tard, les nouvelles runs sont sur le site.
+Les runs sont préparées d’avance (`soullink/tools/build_pool.py`) : une ROM de
+base (le code) + un petit patch par run (les données randomisées). Pour en
+fabriquer d’autres ou changer les options, onglet **Actions** → **Construire
+les runs** → **Run workflow**.
 
 La suite de ce README concerne la version PC (BizHawk) et le développement.
 

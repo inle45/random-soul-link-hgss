@@ -1,6 +1,7 @@
 # Outil de réglages du randomizer.
 # GitHub -> onglet "Actions" -> "Construire les runs" -> "Run workflow".
-# Remplis le formulaire, attends ~30-40 min : les nouveaux patchs arrivent sur le site.
+# Remplis le formulaire, attends : les nouvelles runs arrivent dans la réserve du site
+# (~1 min par run).
 name: Construire les runs
 
 on:
@@ -10,10 +11,14 @@ on:
         description: "Graine (n'importe quel texte). La changer = toutes les runs changent."
         default: "soullink"
         required: true
-      runs:
-        description: "Runs à reconstruire (ex: 1,2). Vide = toutes."
-        default: ""
-        required: false
+      nombre:
+        description: "Nombre de runs à fabriquer"
+        default: "60"
+        required: true
+      ajouter:
+        description: "Ajouter à la réserve existante (sinon tout est refait)"
+        type: boolean
+        default: true
       wild:
         description: "Pokémon sauvages"
         type: choice
@@ -79,7 +84,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           cfg = json.load(open("soullink/runs.json"))
-          cfg["seedPrefix"] = os.environ["SEED"]
+          cfg["pool"]["seedPrefix"] = os.environ["SEED"]
           extra = []
           if os.environ["WILD"] == "totalement-aleatoire": extra.append("--wild-fully-random")
           if os.environ["LEG"] == "true": extra.append("--legendaries")
@@ -87,17 +92,19 @@ jobs:
           if os.environ["SETS"] != "true": extra.append("--no-movesets")
           if os.environ["ITEMS"] != "true": extra.append("--no-hidden-items")
           if os.environ["EGGS"] != "true": extra.append("--no-easter-eggs")
-          for r in cfg["runs"]:
-              base = [a for a in r["args"] if a == "--wild-legendaries"]
-              r["args"] = base + extra
+          cfg["pool"]["args"] = extra
           json.dump(cfg, open("soullink/runs.json", "w"), indent=2, ensure_ascii=False)
           print(json.dumps(cfg, indent=2, ensure_ascii=False))
           PY
 
       - name: Construire les ROMs et les patchs
         run: |
-          RUNS="${{ inputs.runs }}"
-          python3 soullink/tools/build_runs.py /tmp/vanilla.nds ${RUNS:+--runs "$RUNS"}
+          if [ "${{ inputs.ajouter }}" = "true" ]; then
+            START=$(python3 -c "import json; p=json.load(open('docs/patches/manifest.json')).get('pool',[]); print(max([e['id'] for e in p] or [0]) + 1)")
+            python3 soullink/tools/build_pool.py /tmp/vanilla.nds --keep --start "$START" --count "${{ inputs.nombre }}"
+          else
+            python3 soullink/tools/build_pool.py /tmp/vanilla.nds --count "${{ inputs.nombre }}"
+          fi
 
       - name: Publier
         run: |

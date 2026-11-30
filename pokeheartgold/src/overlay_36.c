@@ -1,3 +1,4 @@
+#include "soul_link.h"
 #include "overlay_36.h"
 
 #include "global.h"
@@ -120,9 +121,16 @@ static void SoulLink_SkipOakSpeech(SaveData *saveData) {
 
     PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
     String *str = String_New(PLAYER_NAME_LENGTH + 1, HEAPID_OV36);
-    CopyU16ArrayToString(str, playerName);
-    PlayerName_StringToFlat(profile, str);
-    PlayerProfile_SetTrainerGender(profile, SOULLINK_PLAYER_GENDER);
+    const SoulLinkRunConfig *run = SoulLink_GetRunConfig();
+    if (run != NULL && (run->flags & SOULLINK_RUN_FLAG_NAME)) {
+        CopyU16ArrayToString(str, run->playerName);
+        PlayerName_StringToFlat(profile, str);
+        PlayerProfile_SetTrainerGender(profile, run->playerGender);
+    } else {
+        CopyU16ArrayToString(str, playerName);
+        PlayerName_StringToFlat(profile, str);
+        PlayerProfile_SetTrainerGender(profile, SOULLINK_PLAYER_GENDER);
+    }
     CopyU16ArrayToString(str, rivalName);
     Save_Misc_RivalName_Set(Save_Misc_Get(saveData), str);
     String_Delete(str);

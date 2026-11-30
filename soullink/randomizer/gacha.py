@@ -20,7 +20,6 @@ import struct
 SCR = "files/fielddata/script/scr_seq/"
 MSG = "files/msgdata/msg/"
 TRADE_NARC = "files/a/1/1/2"
-TOGEPI_SRC = "src/field/scrcmd_pokemon_misc.c"
 
 # script file -> message bank whose text is rewritten (None: shared bank, left alone)
 SCRIPTS = {
@@ -89,20 +88,19 @@ TRADE_SCRIPTS = {
 }
 LOAN_TRADES = {6, 7}  # lent and given back: the NPC asks for its own Pokémon
 
-# Game Corner prize counters: free mystery Pokémon, one per counter.
-# script -> (message bank, zone flag (SOULLINK_ZONE_FLAG_BASE + mapsec), menu labels, confirm message)
-ZONE_FLAG_BASE = 0x850
+# Game Corner prize counters: free mystery Pokémon, one per counter (bonus Pokémon).
+# script -> (message bank, "already taken" flag, menu labels, confirm message)
 CASINOS = {
-    "scr_seq_0910_T25SP0101.s": ("msg_0603_T25SP0101", ZONE_FLAG_BASE + 102,  # MAPSEC_GAME_CORNER
+    "scr_seq_0910_T25SP0101.s": ("msg_0603_T25SP0101", 0x940,  # unused flag
                                  {24: "A", 25: "B", 27: "B", 26: "C"}, 7),
-    "scr_seq_0804_T07R0501.s": ("msg_0509_T07R0501", ZONE_FLAG_BASE + 99,     # MAPSEC_FOREIGN_BUILDING
+    "scr_seq_0804_T07R0501.s": ("msg_0509_T07R0501", 0x941,  # unused flag
                                 {33: "A", 34: "B", 35: "C"}, 16),
 }
 MYSTERY = "MYSTERY"       # casino prizes, replaced word for word
 TRADE_MYSTERY = "surprise"  # "Want to trade it for my surprise?" (fits the text box)
 
 MANAGED_FILES = [SCR + f for f in SCRIPTS] + [MSG + m + ".json" for m in SCRIPTS.values() if m] \
-    + [TRADE_NARC, TOGEPI_SRC]
+    + [TRADE_NARC]
 
 def _set_msg(entries, idx, text):
     entries[idx]["en_US"] = text
@@ -221,7 +219,9 @@ def rewrite_bank(game, bank, replacements, ask_names=()):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=True):
+def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=True, run=None):
+    """run: dict that receives the run.bin values (togepi, fossils)."""
+    run = run if run is not None else {}
     lines_out = []
     static_map, gift_map = {}, {}
     per_bank = {}  # bank -> {old name: new name}
@@ -313,14 +313,12 @@ def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=
             lines_out.append(f"static: {dex.names[num]} -> {dex.names[new]} (scr_seq_0750_T03.s)")
         path.write_text(text)
 
-    # Mr. Pokémon's Egg (Togepi)
+    # Mr. Pokémon's Egg and the fossils (values read by the game from run.bin)
     if do_gifts:
-        path = game / TOGEPI_SRC
-        text = path.read_text()
-        new = mapped("gift", dex.num("SPECIES_TOGEPI"), egg=True)
-        text = text.replace("SetEggStats(mon, SPECIES_TOGEPI,", f"SetEggStats(mon, {dex.const(new)},")
-        path.write_text(text)
-        lines_out.append(f"gift: Togepi Egg -> {dex.names[new]} Egg")
+        run["togepi"] = mapped("gift", dex.num("SPECIES_TOGEPI"), egg=True)
+        lines_out.append(f"gift: Togepi Egg -> {dex.names[run['togepi']]} Egg")
+        run["fossils"] = [gacha.roll() for _ in range(7)]
+        lines_out.append("fossils: " + ", ".join(dex.names[n] for n in run["fossils"]))
 
     # 3. in-game trades
     if do_trades:
@@ -373,5 +371,5 @@ def randomize_gacha(game, dex, gacha, do_statics=True, do_gifts=True, do_trades=
             rewrite_bank(game, real, {}, list(per_bank[bank]))
     if do_gifts:
         mystery_casinos(game)
-        lines_out.append("game corners: free mystery Pokémon, one per counter (own zone)")
+        lines_out.append("game corners: free mystery Pokémon, one per counter")
     return lines_out
