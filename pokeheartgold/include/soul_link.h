@@ -87,4 +87,14 @@ u32 SoulLink_GetMaxExpForMon(Pokemon *mon);
 // Called once per frame from the field system main loop.
 void SoulLink_FieldUpdate(FieldSystem *fieldSystem);
 
+// Size-neutral hooks: these replace a call to the original function with the
+// exact same signature, so the patched ARM9 code keeps its original size and
+// every table after it keeps its offset (needed by the randomizer).
+
+// Replaces FieldSystem_Control() in FieldSystem_Main().
+void SoulLink_FieldControl(FieldSystem *fieldSystem);
+// Replaces GetMonData(mon, MON_DATA_LEVEL, NULL) for the Rare Candy: reports
+// MAX_LEVEL when the Pokémon already reached the level cap.
+u32 SoulLink_GetMonLevelForCandy(Pokemon *mon, int attr, void *dest);
+
 #endif // POKEHEARTGOLD_SOUL_LINK_H

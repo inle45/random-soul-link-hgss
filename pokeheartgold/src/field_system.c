@@ -181,8 +181,7 @@ static void ppOverlayManager_RunFrame_DeleteIfFinished(OverlayManager **man) {
 }
 
 static BOOL FieldSystem_Main(FieldSystem *fieldSystem) {
-    SoulLink_FieldUpdate(fieldSystem);
-    FieldSystem_Control(fieldSystem);
+    SoulLink_FieldControl(fieldSystem); // Soul Link: wraps FieldSystem_Control
     if (FieldSystem_RunTaskFrame(fieldSystem) == TRUE) {
         if (fieldSystem->unk4) {
             ov01_021F6830(fieldSystem, 0, 0);

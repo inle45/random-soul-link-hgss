@@ -87,6 +87,14 @@ u32 SoulLink_GetLevelCap(void) {
     return cap;
 }
 
+u32 SoulLink_GetMonLevelForCandy(Pokemon *mon, int attr, void *dest) {
+    u32 level = GetMonData(mon, attr, dest);
+    if (level >= SoulLink_GetLevelCap()) {
+        return MAX_LEVEL;
+    }
+    return level;
+}
+
 u32 SoulLink_GetMaxExpForMon(Pokemon *mon) {
     return GetMonExpBySpeciesAndLevel(GetMonData(mon, MON_DATA_SPECIES, NULL), SoulLink_GetLevelCap());
 }
@@ -344,4 +352,9 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
 
     UpdateSelfPosition(fieldSystem, freeRoam);
     UpdateGhost(fieldSystem, freeRoam);
+}
+
+void SoulLink_FieldControl(FieldSystem *fieldSystem) {
+    SoulLink_FieldUpdate(fieldSystem);
+    FieldSystem_Control(fieldSystem);
 }

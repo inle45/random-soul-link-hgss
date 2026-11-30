@@ -68,7 +68,7 @@ BOOL CanUseItemOnPokemon(Pokemon *mon, u16 itemID, s32 moveIdx, enum HeapID heap
         return TRUE;
     }
 
-    if (GetItemAttr_PreloadedItemData(itemData, ITEMATTR_LEVEL_UP) && GetMonData(mon, MON_DATA_LEVEL, NULL) < SoulLink_GetLevelCap()) { // Soul Link: level cap
+    if (GetItemAttr_PreloadedItemData(itemData, ITEMATTR_LEVEL_UP) && SoulLink_GetMonLevelForCandy(mon, MON_DATA_LEVEL, NULL) < MAX_LEVEL) { // Soul Link: level cap
         Heap_Free(itemData);
         return TRUE;
     }
@@ -291,9 +291,9 @@ BOOL UseItemOnPokemon(Pokemon *mon, u16 itemID, u16 moveIdx, u16 location, enum 
         effectFound = TRUE;
     }
 
-    sp5C = GetMonData(mon, MON_DATA_LEVEL, NULL);
+    sp5C = SoulLink_GetMonLevelForCandy(mon, MON_DATA_LEVEL, NULL); // Soul Link: level cap
     if (GetItemAttr_PreloadedItemData(itemData, ITEMATTR_LEVEL_UP)) {
-        if (sp5C < SoulLink_GetLevelCap()) { // Soul Link: level cap
+        if (sp5C < MAX_LEVEL) {
             AddMonData(mon, MON_DATA_EXPERIENCE, CalcMonExpToNextLevel(mon));
             CalcMonLevelAndStats(mon);
             if (sp54 == 0) {
