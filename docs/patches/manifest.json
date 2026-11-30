@@ -1,5 +1,5 @@
 {
- "version": "1796081141",
+ "version": "1796081230",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -185,6 +185,28 @@
      "Horsea",
      "Weedle",
      "Cleffa"
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "pack": "pool/run9-inle.slpk",
+   "packs": {
+    "Inle": "pool/run9-inle.slpk",
+    "Louis": "pool/run9-louis.slpk"
+   },
+   "seed": "soullink-pool-9",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Horsea",
+     "Nidoran♀",
+     "Cyndaquil"
+    ],
+    "Louis": [
+     "Machop",
+     "Gastly",
+     "Rhyhorn"
     ]
    }
   }
