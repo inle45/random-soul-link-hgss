@@ -1,5 +1,5 @@
 {
- "version": "1796070284",
+ "version": "1796070337",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -45,6 +45,18 @@
     "Duskull",
     "Dratini",
     "Togepi"
+   ]
+  },
+  {
+   "id": 4,
+   "patch": "pool/run4.bps",
+   "seed": "soullink-pool-4",
+   "runBin": 126651392,
+   "label": "",
+   "starters": [
+    "Elekid",
+    "Happiny",
+    "Budew"
    ]
   }
  ],
