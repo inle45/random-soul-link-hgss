@@ -1,5 +1,5 @@
 {
- "version": "1796082831",
+ "version": "1796083008",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,6 +31,50 @@
      "Omanyte",
      "Lumineon",
      "Mamoswine"
+    ]
+   }
+  },
+  {
+   "id": 41,
+   "pack": "pool/run41-inle.slpk",
+   "packs": {
+    "Inle": "pool/run41-inle.slpk",
+    "Louis": "pool/run41-louis.slpk"
+   },
+   "seed": "soullink-r-41",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Numel",
+     "Gallade",
+     "Pichu"
+    ],
+    "Louis": [
+     "Pupitar",
+     "Duskull",
+     "Golbat"
+    ]
+   }
+  },
+  {
+   "id": 42,
+   "pack": "pool/run42-inle.slpk",
+   "packs": {
+    "Inle": "pool/run42-inle.slpk",
+    "Louis": "pool/run42-louis.slpk"
+   },
+   "seed": "soullink-r-42",
+   "label": "Légendaires partout !",
+   "starters": {
+    "Inle": [
+     "Rotom",
+     "Growlithe",
+     "Ralts"
+    ],
+    "Louis": [
+     "Toxicroak",
+     "Grovyle",
+     "Drowzee"
     ]
    }
   }
