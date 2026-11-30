@@ -33,9 +33,9 @@ const struct BadgeMartItems _020FBF22[] = {
     { ITEM_ICE_HEAL,     2 },
     { ITEM_FULL_HEAL,    4 },
     { ITEM_ESCAPE_ROPE,  2 },
-    { ITEM_REPEL,        2 },
-    { ITEM_SUPER_REPEL,  3 },
-    { ITEM_MAX_REPEL,    4 },
+    { ITEM_REPEL,        0 }, // Soul Link: all repels from the first Mart
+    { ITEM_SUPER_REPEL,  0 },
+    { ITEM_MAX_REPEL,    0 },
 };
 
 BOOL ScrCmd_MartBuy(ScriptContext *ctx) {

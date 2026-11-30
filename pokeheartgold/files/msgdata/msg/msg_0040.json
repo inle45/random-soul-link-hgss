@@ -759,6 +759,13 @@
     {
       "id": "msg_0040_00116",
       "en_US": "NOT TELLING"
+    },
+    {
+      "id": "msg_0040_00117",
+      "en_US": [
+        "Repel’s effect wore off...\n",
+        "Use another one? {YESNO 0}"
+      ]
     }
   ]
 }

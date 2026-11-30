@@ -24,6 +24,9 @@
 // Marking used to flag a Pokémon as dead (Nuzlocke). Bit 5 = diamond.
 #define SOULLINK_DEAD_MARKING  (1 << 5)
 
+// Unused save vars 0x4152-0x415F are reserved for Soul Link.
+#define VAR_SOULLINK_REPEL_REQUEST 0x4152 // item id set by the repel script
+
 // Local object id used for the partner's overworld sprite.
 #define SOULLINK_GHOST_OBJ_ID  240
 

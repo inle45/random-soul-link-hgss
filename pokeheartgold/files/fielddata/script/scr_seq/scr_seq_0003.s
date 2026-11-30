@@ -1314,8 +1314,35 @@ scr_seq_0003_021:
 scr_seq_0003_022:
 	PlaySE SEQ_SE_DP_SELECT
 	LockAll
+	@ Soul Link: offer to use another repel (longest one owned)
+	SetVar VAR_SPECIAL_x8004, ITEM_MAX_REPEL
+	HasItem ITEM_MAX_REPEL, 1, VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 1
+	GoToIfEq _SoulLinkRepelAsk
+	SetVar VAR_SPECIAL_x8004, ITEM_SUPER_REPEL
+	HasItem ITEM_SUPER_REPEL, 1, VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 1
+	GoToIfEq _SoulLinkRepelAsk
+	SetVar VAR_SPECIAL_x8004, ITEM_REPEL
+	HasItem ITEM_REPEL, 1, VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 1
+	GoToIfEq _SoulLinkRepelAsk
 	NPCMsg msg_0040_00065
 	WaitABPress
+	CloseMsg
+	ReleaseAll
+	End
+
+_SoulLinkRepelAsk:
+	NPCMsg msg_0040_00117
+	YesNo VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 1
+	GoToIfEq _SoulLinkRepelNo
+	TakeItem VAR_SPECIAL_x8004, 1, VAR_SPECIAL_RESULT
+	@ picked up by SoulLink_FieldUpdate, which restarts the repel counter
+	CopyVar VAR_UNK_4152, VAR_SPECIAL_x8004
+	PlaySE SEQ_SE_DP_SELECT
+_SoulLinkRepelNo:
 	CloseMsg
 	ReleaseAll
 	End

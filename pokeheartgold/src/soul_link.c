@@ -13,6 +13,9 @@
 #include "pokemon_storage_system.h"
 #include "save.h"
 #include "save_arrays.h"
+#include "save_vars_flags.h"
+#include "roamer.h"
+#include "constants/items.h"
 #include "unk_02062108.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
@@ -314,6 +317,30 @@ static void UpdateSelfPosition(FieldSystem *fieldSystem, BOOL freeRoam) {
 }
 
 // ---------------------------------------------------------------------------
+// Repel re-use ("Use another one?" in the repel wore-off script)
+// ---------------------------------------------------------------------------
+
+static void ApplyRepelRequest(SaveData *saveData) {
+    u16 *request = Save_VarsFlags_GetVarAddr(Save_VarsFlags_Get(saveData), VAR_SOULLINK_REPEL_REQUEST);
+    u8 steps;
+    switch (*request) {
+    case ITEM_REPEL:
+        steps = 100;
+        break;
+    case ITEM_SUPER_REPEL:
+        steps = 200;
+        break;
+    case ITEM_MAX_REPEL:
+        steps = 250;
+        break;
+    default:
+        return;
+    }
+    *RoamerSave_GetRepelAddr(Save_Roamers_Get(saveData)) = steps;
+    *request = 0;
+}
+
+// ---------------------------------------------------------------------------
 // Main hook
 // ---------------------------------------------------------------------------
 
@@ -342,6 +369,7 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
     BOOL freeRoam = fieldSystem->taskman == NULL;
 
     Party *party = SaveArray_Party_Get(saveData);
+    ApplyRepelRequest(saveData);
     if (freeRoam) {
         ScanPartyForDeaths(party);
         ProcessKillQueue(saveData);
