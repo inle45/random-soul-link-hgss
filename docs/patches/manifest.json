@@ -1,5 +1,5 @@
 {
- "version": "1796082516",
+ "version": "1796082831",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,73 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "6a8b57f7f788",
+  "version": "be5918d6f4c8",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 30,
-   "pack": "pool/run30-inle.slpk",
+   "id": 40,
+   "pack": "pool/run40-inle.slpk",
    "packs": {
-    "Inle": "pool/run30-inle.slpk",
-    "Louis": "pool/run30-louis.slpk"
+    "Inle": "pool/run40-inle.slpk",
+    "Louis": "pool/run40-louis.slpk"
    },
-   "seed": "soullink-r-30",
+   "seed": "soullink-r-40",
    "label": "",
    "starters": {
     "Inle": [
-     "Mudkip",
-     "Weedle",
-     "Turtwig"
+     "Electivire",
+     "Natu",
+     "Nidoran♀"
     ],
     "Louis": [
-     "Weedle",
-     "Ralts",
-     "Trapinch"
-    ]
-   }
-  },
-  {
-   "id": 31,
-   "pack": "pool/run31-inle.slpk",
-   "packs": {
-    "Inle": "pool/run31-inle.slpk",
-    "Louis": "pool/run31-louis.slpk"
-   },
-   "seed": "soullink-r-31",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Horsea",
-     "Whismur",
-     "Shinx"
-    ],
-    "Louis": [
-     "Magby",
-     "Starly",
-     "Zubat"
-    ]
-   }
-  },
-  {
-   "id": 32,
-   "pack": "pool/run32-inle.slpk",
-   "packs": {
-    "Inle": "pool/run32-inle.slpk",
-    "Louis": "pool/run32-louis.slpk"
-   },
-   "seed": "soullink-r-32",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Magby",
-     "Hoppip",
-     "Duskull"
-    ],
-    "Louis": [
-     "Dratini",
-     "Seedot",
-     "Mudkip"
+     "Omanyte",
+     "Lumineon",
+     "Mamoswine"
     ]
    }
   }

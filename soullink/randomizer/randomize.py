@@ -257,9 +257,7 @@ def pick_starters(dex, picker, rng):
             depth += 1
         return depth
 
-    base = [n for n in picker.pool if n not in dex.prevo and n in dex.evos]
-    three = [n for n in base if stages(n) >= 3]
-    cands = three if len(three) >= 3 else base
+    cands = list(picker.pool)  # fully random: any Pokémon (no "weak first stage" rule)
     for _ in range(200):
         chosen = rng.sample(cands, 3)
         if len({dex.types[n][0] for n in chosen}) == 3:
@@ -316,7 +314,7 @@ def randomize_trainers(dex, picker, starter_map):
             if num in starter_map:
                 new = starter_map[num]
             else:
-                new = picker.similar(num, 0.10)
+                new = picker.any()  # fully random (bosses keep their themed teams)
             mon["species"] = dex.const(new)
             mon.pop("form", None)
             mon.pop("moves", None)
@@ -572,7 +570,7 @@ def randomize_safari(dex, picker):
             sp = struct.unpack_from("<H", data, m + sl)[0]
             if 1 <= sp <= 493:
                 if sp not in mapping:
-                    mapping[sp] = picker.similar(sp, 0.20, exclude=used)
+                    mapping[sp] = picker.any(exclude=used)
                     used.add(mapping[sp])
                 struct.pack_into("<H", data, m + sl, mapping[sp])
     path.write_bytes(bytes(data))
@@ -588,7 +586,8 @@ def randomize_bug_contest(dex, picker):
         num = dex.num(cells[0]) if cells and cells[0].startswith("SPECIES_") else None
         if num:
             if num not in mapping:
-                mapping[num] = picker.similar(num, 0.25, exclude=set(mapping.values()), type_="Bug")
+                bugs = [n for n in picker.pool if "Bug" in dex.types[n] and n not in mapping.values()]
+                mapping[num] = picker.rng.choice(bugs)
             cells[0] = dex.const(mapping[num])
         out.append(",".join(cells))
     path.write_text("\n".join(out))
