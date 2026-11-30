@@ -1,5 +1,5 @@
 {
- "version": "1796081230",
+ "version": "1796081321",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -207,6 +207,28 @@
      "Machop",
      "Gastly",
      "Rhyhorn"
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "pack": "pool/run10-inle.slpk",
+   "packs": {
+    "Inle": "pool/run10-inle.slpk",
+    "Louis": "pool/run10-louis.slpk"
+   },
+   "seed": "soullink-pool-10",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Piplup",
+     "Machop",
+     "Abra"
+    ],
+    "Louis": [
+     "Abra",
+     "Totodile",
+     "Geodude"
     ]
    }
   }
