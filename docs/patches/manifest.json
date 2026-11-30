@@ -31,7 +31,8 @@
      "Gastly",
      "Porygon"
     ]
-   }
+   },
+   "pack": "pool/run1-inle.slpk"
   },
   {
    "id": 2,
@@ -52,7 +53,8 @@
      "Treecko",
      "Pidgey"
     ]
-   }
+   },
+   "pack": "pool/run2-inle.slpk"
   },
   {
    "id": 3,
@@ -73,7 +75,8 @@
      "Charmander",
      "Geodude"
     ]
-   }
+   },
+   "pack": "pool/run3-inle.slpk"
   }
  ],
  "eventChance": {
