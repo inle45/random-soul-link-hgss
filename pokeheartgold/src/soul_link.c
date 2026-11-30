@@ -678,13 +678,14 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
 
     // Party summary also during battles (live HP for the partner's screen).
     Party *party = SaveArray_Party_Get(saveData);
-    if ((gSoulLink.frame & 15) == 0) {
+    // lighter outside battles (menus/cutscenes must stay smooth on slow phones)
+    if ((gSoulLink.frame & (gSoulLink.inBattle ? 15 : 63)) == 0) {
         UpdatePartySummary(party);
     }
-    if ((gSoulLink.frame & 127) == 0) {
+    if ((gSoulLink.frame & 511) == 0) {
         UpdateStats(saveData);
     }
-    if ((gSoulLink.frame & 63) == 0 && !gSoulLink.inBattle) {
+    if ((gSoulLink.frame & 255) == 128 && !gSoulLink.inBattle) {
         int n = Party_GetCount(party);
         for (int i = 0; i < PARTY_SIZE; i++) {
             if (i < n) {
