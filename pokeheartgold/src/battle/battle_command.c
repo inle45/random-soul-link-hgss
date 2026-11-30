@@ -50,6 +50,7 @@
 #include "unk_02013534.h"
 #include "unk_020163E0.h"
 #include "unk_0208805C.h"
+#include "soul_link.h"
 
 int BattleScriptReadWord(BattleContext *ctx);
 static void BattleScriptIncrementPointer(BattleContext *ctx, int adrs);
@@ -6070,6 +6071,17 @@ static void Task_GetExp(SysTask *task, void *inData) {
                 }
                 // "{0} gained a boosted {1} Exp. Points!"
                 msg.id = msg_0197_00002;
+            }
+
+            // Soul Link: level cap. Never let a Pokémon gain experience past the cap.
+            {
+                u32 curExp = GetMonData(mon, MON_DATA_EXPERIENCE, NULL);
+                u32 maxExp = SoulLink_GetMaxExpForMon(mon);
+                if (curExp >= maxExp) {
+                    totalExp = 0;
+                } else if (totalExp > maxExp - curExp) {
+                    totalExp = maxExp - curExp;
+                }
             }
 
             u32 newExp = GetMonData(mon, MON_DATA_EXPERIENCE, NULL);

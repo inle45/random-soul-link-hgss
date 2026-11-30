@@ -1,0 +1,347 @@
+#include "soul_link.h"
+
+#include "constants/maps.h"
+#include "constants/movements.h"
+#include "constants/sprites.h"
+
+#include "field_system.h"
+#include "map_object.h"
+#include "party.h"
+#include "player_avatar.h"
+#include "player_data.h"
+#include "pokemon.h"
+#include "pokemon_storage_system.h"
+#include "save.h"
+#include "save_arrays.h"
+#include "unk_02062108.h"
+
+// Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
+// script can find the block before the overworld is even loaded.
+SoulLinkShared gSoulLink = {
+    .magic = { SOULLINK_MAGIC_0, SOULLINK_MAGIC_1 },
+    .layoutVersion = SOULLINK_LAYOUT_VER,
+};
+
+static u32 sLastPartnerSeq;
+static u32 sPartnerStaleFrames;
+
+// ---------------------------------------------------------------------------
+// Level cap
+// ---------------------------------------------------------------------------
+
+// Highest level in the next gym leader's / boss's team, by number of Johto
+// badges owned. Index 8 = Elite Four + Lance.
+static const u8 sJohtoLevelCaps[9] = {
+    13, // Falkner  (Pidgeotto)
+    17, // Bugsy    (Scyther)
+    19, // Whitney  (Miltank)
+    25, // Morty    (Gengar)
+    31, // Chuck    (Poliwrath)
+    35, // Jasmine  (Steelix) / Pryce (Piloswine 34)
+    35, // Pryce / Jasmine
+    41, // Clair    (Kingdra)
+    50, // Elite Four + Champion Lance (Dragonite)
+};
+
+// After becoming Champion: by number of Kanto badges owned. The Kanto gyms can
+// be done in any order, so these grow progressively. Index 8 = Red.
+static const u8 sKantoLevelCaps[9] = {
+    51,
+    54,
+    54,
+    55,
+    56,
+    59,
+    59,
+    60, // Blue
+    88, // Red
+};
+
+static int CountBits8(u8 bits) {
+    int n = 0;
+    while (bits != 0) {
+        n += bits & 1;
+        bits >>= 1;
+    }
+    return n;
+}
+
+u32 SoulLink_GetLevelCap(void) {
+    SaveData *saveData = SaveData_Get();
+    if (saveData == NULL) {
+        return MAX_LEVEL;
+    }
+    PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
+    int johto = CountBits8(profile->johtoBadges);
+    int kanto = CountBits8(profile->kantoBadges);
+    u32 cap;
+
+    if (!PlayerProfile_GetGameClearFlag(profile)) {
+        cap = sJohtoLevelCaps[johto];
+    } else {
+        cap = sKantoLevelCaps[kanto];
+    }
+    if (cap > MAX_LEVEL) {
+        cap = MAX_LEVEL;
+    }
+    return cap;
+}
+
+u32 SoulLink_GetMaxExpForMon(Pokemon *mon) {
+    return GetMonExpBySpeciesAndLevel(GetMonData(mon, MON_DATA_SPECIES, NULL), SoulLink_GetLevelCap());
+}
+
+// ---------------------------------------------------------------------------
+// Nuzlocke deaths / soul link
+// ---------------------------------------------------------------------------
+
+static BOOL BoxMonIsDead(BoxPokemon *boxMon) {
+    return (GetBoxMonData(boxMon, MON_DATA_MARKINGS, NULL) & SOULLINK_DEAD_MARKING) != 0;
+}
+
+static void BoxMonSetDead(BoxPokemon *boxMon) {
+    u8 markings = GetBoxMonData(boxMon, MON_DATA_MARKINGS, NULL);
+    markings |= SOULLINK_DEAD_MARKING;
+    SetBoxMonData(boxMon, MON_DATA_MARKINGS, &markings);
+}
+
+static void RecordDeath(Pokemon *mon) {
+    SoulLinkDeath *death = &gSoulLink.deaths[gSoulLink.deathSeq % SOULLINK_DEATH_LOG_LEN];
+    death->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
+    death->species = GetMonData(mon, MON_DATA_SPECIES, NULL);
+    death->personality = GetMonData(mon, MON_DATA_PERSONALITY, NULL);
+    gSoulLink.deathSeq++;
+}
+
+// Any party Pokémon at 0 HP that is not yet marked dead just fainted: mark it
+// and report it so the partner's linked Pokémon dies too.
+static void ScanPartyForDeaths(Party *party) {
+    int count = Party_GetCount(party);
+    for (int i = 0; i < count; i++) {
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE || GetMonData(mon, MON_DATA_IS_EGG, NULL)) {
+            continue;
+        }
+        if (GetMonData(mon, MON_DATA_HP, NULL) != 0) {
+            continue;
+        }
+        BoxPokemon *boxMon = Mon_GetBoxMon(mon);
+        if (BoxMonIsDead(boxMon)) {
+            continue;
+        }
+        BoxMonSetDead(boxMon);
+        RecordDeath(mon);
+    }
+}
+
+// The partner's Pokémon met at `location` died: kill ours (party and PC).
+// Killed Pokémon are marked dead directly so they are NOT reported back.
+static void KillLinkedMons(SaveData *saveData, u16 location) {
+    Party *party = SaveArray_Party_Get(saveData);
+    int count = Party_GetCount(party);
+    for (int i = 0; i < count; i++) {
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE || GetMonData(mon, MON_DATA_IS_EGG, NULL)) {
+            continue;
+        }
+        BoxPokemon *boxMon = Mon_GetBoxMon(mon);
+        if (BoxMonIsDead(boxMon) || GetMonData(mon, MON_DATA_MET_LOCATION, NULL) != location) {
+            continue;
+        }
+        u16 hp = 0;
+        u32 status = 0;
+        SetMonData(mon, MON_DATA_HP, &hp);
+        SetMonData(mon, MON_DATA_STATUS, &status);
+        BoxMonSetDead(boxMon);
+    }
+
+    PCStorage *storage = SaveArray_PCStorage_Get(saveData);
+    for (u32 box = 0; box < NUM_BOXES; box++) {
+        for (u32 slot = 0; slot < MONS_PER_BOX; slot++) {
+            BoxPokemon *boxMon = PCStorage_GetMonByIndexPair(storage, box, slot);
+            if (GetBoxMonData(boxMon, MON_DATA_SPECIES, NULL) == SPECIES_NONE || GetBoxMonData(boxMon, MON_DATA_IS_EGG, NULL)) {
+                continue;
+            }
+            if (BoxMonIsDead(boxMon) || GetBoxMonData(boxMon, MON_DATA_MET_LOCATION, NULL) != location) {
+                continue;
+            }
+            BoxMonSetDead(boxMon);
+        }
+    }
+}
+
+static void ProcessKillQueue(SaveData *saveData) {
+    // Never process more than the queue can hold, even if the Lua side overran.
+    if (gSoulLink.killWriteSeq - gSoulLink.killReadSeq > SOULLINK_KILL_QUEUE) {
+        gSoulLink.killReadSeq = gSoulLink.killWriteSeq - SOULLINK_KILL_QUEUE;
+    }
+    while (gSoulLink.killReadSeq != gSoulLink.killWriteSeq) {
+        KillLinkedMons(saveData, gSoulLink.killLocations[gSoulLink.killReadSeq % SOULLINK_KILL_QUEUE]);
+        gSoulLink.killReadSeq++;
+    }
+}
+
+static void UpdatePartySummary(Party *party) {
+    int count = Party_GetCount(party);
+    gSoulLink.partyCount = count;
+    for (int i = 0; i < PARTY_SIZE; i++) {
+        SoulLinkPartyMon *out = &gSoulLink.party[i];
+        if (i >= count) {
+            out->species = SPECIES_NONE;
+            out->level = 0;
+            out->flags = 0;
+            out->metLocation = 0;
+            out->hp = 0;
+            out->maxHp = 0;
+            continue;
+        }
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        out->species = GetMonData(mon, MON_DATA_SPECIES, NULL);
+        out->level = GetMonData(mon, MON_DATA_LEVEL, NULL);
+        out->flags = (BoxMonIsDead(Mon_GetBoxMon(mon)) ? 1 : 0) | (GetMonData(mon, MON_DATA_IS_EGG, NULL) ? 2 : 0);
+        out->metLocation = GetMonData(mon, MON_DATA_MET_LOCATION, NULL);
+        out->hp = GetMonData(mon, MON_DATA_HP, NULL);
+        out->maxHp = GetMonData(mon, MON_DATA_MAX_HP, NULL);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Partner "ghost" on the overworld
+// ---------------------------------------------------------------------------
+
+static int AbsInt(int v) {
+    return v < 0 ? -v : v;
+}
+
+static LocalMapObject *CreateGhost(FieldSystem *fieldSystem, const SoulLinkPlayerPos *partner, u32 sprite) {
+    LocalMapObject *ghost = MapObject_Create(fieldSystem->mapObjectManager, partner->x, partner->z, partner->facing, sprite, 0, fieldSystem->location->mapId);
+    if (ghost == NULL) {
+        return NULL;
+    }
+    MapObject_SetID(ghost, SOULLINK_GHOST_OBJ_ID);
+    MapObject_SetType(ghost, 0);
+    MapObject_SetEventFlag(ghost, 0);
+    MapObject_SetScriptID(ghost, 0);
+    MapObject_SetXRange(ghost, -1);
+    MapObject_SetYRange(ghost, -1);
+    MapObject_SetFlagsBits(ghost, (MapObjectFlagBits)(MAPOBJECTFLAG_KEEP | MAPOBJECTFLAG_UNK13));
+    MapObject_ClearFlagsBits(ghost, (MapObjectFlagBits)(MAPOBJECTFLAG_UNK7 | MAPOBJECTFLAG_UNK8));
+    // UNK18: ignored by object collision checks -> the player walks through it.
+    MapObject_SetFlagsBits(ghost, MAPOBJECTFLAG_UNK18);
+    // UNK19: cannot be talked to.
+    MapObject_SetFlag19(ghost, TRUE);
+    MapObject_SetFlag29(ghost, TRUE);
+    MapObject_SetPositionFromXYZAndDirection(ghost, partner->x, partner->y, partner->z, partner->facing);
+    return ghost;
+}
+
+static void UpdateGhost(FieldSystem *fieldSystem, BOOL canMove) {
+    MapObjectManager *manager = fieldSystem->mapObjectManager;
+    if (manager == NULL) {
+        return;
+    }
+
+    const SoulLinkPlayerPos *partner = &gSoulLink.partner;
+    LocalMapObject *ghost = MapObjectManager_GetFirstActiveObjectByID(manager, SOULLINK_GHOST_OBJ_ID);
+    BOOL show = gSoulLink.enabled
+        && partner->visible
+        && sPartnerStaleFrames < SOULLINK_STALE_FRAMES
+        && partner->mapId == fieldSystem->location->mapId;
+    u32 sprite = partner->gender ? SPRITE_HEROINE : SPRITE_HERO;
+
+    if (ghost != NULL && (!show || MapObject_GetSpriteID(ghost) != sprite)) {
+        MapObject_Remove(ghost);
+        ghost = NULL;
+    }
+    if (!show || !canMove) {
+        return;
+    }
+    if (ghost == NULL) {
+        CreateGhost(fieldSystem, partner, sprite);
+        return;
+    }
+    if (!MapObject_AreBitsSetForMovementScriptInit(ghost)) {
+        return; // still walking
+    }
+
+    int dx = (int)partner->x - (int)MapObject_GetXCoord(ghost);
+    int dz = (int)partner->z - (int)MapObject_GetZCoord(ghost);
+    int dist = AbsInt(dx) + AbsInt(dz);
+
+    if (dist == 0) {
+        if (MapObject_GetFacingDirection(ghost) != partner->facing) {
+            MapObject_SetHeldMovement(ghost, MOVEMENT_FACE_UP + partner->facing);
+        }
+        return;
+    }
+    if (dist > 4 || AbsInt(partner->y - MapObject_GetYCoord(ghost)) > 4) {
+        MapObject_SetPositionFromXYZAndDirection(ghost, partner->x, partner->y, partner->z, partner->facing);
+        return;
+    }
+
+    u32 dir;
+    if (AbsInt(dx) >= AbsInt(dz)) {
+        dir = dx < 0 ? 2 : 3; // left / right
+    } else {
+        dir = dz < 0 ? 0 : 1; // up / down
+    }
+    // Catch up faster when lagging behind.
+    MapObject_SetHeldMovement(ghost, (dist >= 2 ? MOVEMENT_RUN_UP : MOVEMENT_STEP_UP) + dir);
+}
+
+static void UpdateSelfPosition(FieldSystem *fieldSystem, BOOL freeRoam) {
+    SoulLinkPlayerPos *self = &gSoulLink.self;
+    if (fieldSystem->playerAvatar == NULL) {
+        self->visible = FALSE;
+        return;
+    }
+    LocalMapObject *playerObj = PlayerAvatar_GetMapObject(fieldSystem->playerAvatar);
+    self->mapId = fieldSystem->location->mapId;
+    self->x = PlayerAvatar_GetXCoord(fieldSystem->playerAvatar);
+    self->z = PlayerAvatar_GetZCoord(fieldSystem->playerAvatar);
+    self->y = MapObject_GetYCoord(playerObj);
+    self->facing = PlayerAvatar_GetFacingDirection(fieldSystem->playerAvatar);
+    self->gender = PlayerAvatar_GetGender(fieldSystem->playerAvatar);
+    self->visible = freeRoam;
+}
+
+// ---------------------------------------------------------------------------
+// Main hook
+// ---------------------------------------------------------------------------
+
+void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
+    gSoulLink.frame++;
+
+    if (gSoulLink.partnerSeq != sLastPartnerSeq) {
+        sLastPartnerSeq = gSoulLink.partnerSeq;
+        sPartnerStaleFrames = 0;
+    } else if (sPartnerStaleFrames < SOULLINK_STALE_FRAMES) {
+        sPartnerStaleFrames++;
+    }
+
+    SaveData *saveData = fieldSystem->saveData;
+    PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
+    gSoulLink.levelCap = SoulLink_GetLevelCap();
+    gSoulLink.badges = PlayerProfile_CountBadges(profile);
+
+    // Only touch the overworld while the field map is actually running.
+    BOOL mapRunning = fieldSystem->processManager->parent != NULL && fieldSystem->runningFieldMap;
+    if (!mapRunning || fieldSystem->location == NULL) {
+        gSoulLink.self.visible = FALSE;
+        return;
+    }
+    // No field task (script, warp, menu...) -> the player is walking around freely.
+    BOOL freeRoam = fieldSystem->taskman == NULL;
+
+    Party *party = SaveArray_Party_Get(saveData);
+    if (freeRoam) {
+        ScanPartyForDeaths(party);
+        ProcessKillQueue(saveData);
+    }
+    if ((gSoulLink.frame & 15) == 0) {
+        UpdatePartySummary(party);
+    }
+
+    UpdateSelfPosition(fieldSystem, freeRoam);
+    UpdateGhost(fieldSystem, freeRoam);
+}

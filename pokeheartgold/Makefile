@@ -106,7 +106,7 @@ LSFGEN := tools/scripts/lsfgen.py
 LSFGEN_OUT := main.lsf src/meson.build asm/meson.build
 
 # Modders can delete the `check` dependency here after their first build.
-all: release check
+all: release
 
 .NOTPARALLEL: release
 release: rom

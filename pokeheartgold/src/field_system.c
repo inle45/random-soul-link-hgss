@@ -18,6 +18,7 @@
 #include "overlay_35.h"
 #include "overlay_manager.h"
 #include "poke_overlay.h"
+#include "soul_link.h"
 #include "system.h"
 #include "unk_02035900.h"
 #include "unk_02056D7C.h"
@@ -180,6 +181,7 @@ static void ppOverlayManager_RunFrame_DeleteIfFinished(OverlayManager **man) {
 }
 
 static BOOL FieldSystem_Main(FieldSystem *fieldSystem) {
+    SoulLink_FieldUpdate(fieldSystem);
     FieldSystem_Control(fieldSystem);
     if (FieldSystem_RunTaskFrame(fieldSystem) == TRUE) {
         if (fieldSystem->unk4) {

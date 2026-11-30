@@ -110,6 +110,7 @@ Static main
     Object src/save.c
     Object src/sav_system_info.c
     Object src/player_data.c
+    Object src/soul_link.c
     Object src/save_link_ruleset.c
     Object src/link_ruleset_data.c
     Object src/daycare.c
