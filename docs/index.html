@@ -56,6 +56,25 @@
   }
   #game .ejs_virtualGamepad_parent { opacity:.85; }
   #ff.on { background:var(--acc); color:#1b1b1b; }
+  .sprite { width:40px; height:40px; image-rendering:pixelated; margin:-8px 2px -10px -6px; }
+  .fx { position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:8px; padding:24px; text-align:center; font-size:17px; animation:fxin .25s ease-out; }
+  .fx-dark { background:rgba(8,8,12,.93); }
+  .fx-red { background:radial-gradient(circle, rgba(140,0,0,.95), rgba(20,0,0,.97)); }
+  .fx-wheel { background:rgba(12,14,20,.96); }
+  .fx-big { font-size:84px; line-height:1; }
+  .fx-title { font-size:26px; font-weight:800; letter-spacing:.5px; }
+  .fx-shake { animation:fxin .2s, shake .5s .1s 3; }
+  .wheel { border:3px solid var(--acc); border-radius:16px; padding:22px 18px; min-width:min(300px,85vw); background:var(--card); }
+  .wheel-item { font-size:22px; font-weight:700; }
+  @keyframes fxin { from { opacity:0; transform:scale(1.08); } to { opacity:1; transform:none; } }
+  @keyframes shake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-12px); } 75% { transform:translateX(12px); } }
+  #end.gameover { background:radial-gradient(circle, rgba(70,0,0,.97), rgba(5,5,8,.99)); animation:shake .4s 4; }
+  #end.gameover h1 { font-size:40px; color:var(--dead); text-shadow:0 0 18px #f00; }
+  .ach { padding:4px 0; border-bottom:1px solid #2a2f3a; font-size:14px; }
+  .ach.locked { opacity:.5; }
+  .bet { background:var(--card); border-radius:10px; padding:8px 10px; margin:6px 0; font-size:14px; }
+  .bet button { padding:4px 10px; font-size:13px; }
 </style>
 </head>
 <body>
@@ -123,10 +142,14 @@
   <div id="panel-teams"></div>
   <h2 id="trade-title">Échanges</h2>
   <div id="panel-trades" style="display:grid;gap:6px"></div>
+  <h2>🎲 Paris</h2>
+  <div id="panel-bets"></div>
   <h2>Paires (par lieu de capture)</h2>
   <table id="panel-pairs"></table>
   <h2>Cimetière</h2>
   <table id="panel-graves"></table>
+  <h2>🏆 Succès</h2>
+  <div id="panel-ach"></div>
   <h2>Historique des runs</h2>
   <table id="panel-history"></table>
   <h2>Réglages</h2>
@@ -135,6 +158,12 @@
     <option value="50">x0,5</option><option value="100">x1</option><option value="150">x1,5</option><option value="200">x2</option></select></label>
   <label class="opt">Règle « 1 capture par zone » <input type="checkbox" id="set-zone"></label>
   <label class="opt">Alarme quand un Pokémon de l’autre est dans le rouge <input type="checkbox" id="set-sound"></label>
+  <h2 style="font-size:15px">Règles de la prochaine run</h2>
+  <label class="opt">Clause du starter (pas le même que l’autre) <input type="checkbox" id="set-starter"></label>
+  <label class="opt">Soins à distance par badge <select id="set-heals">
+    <option value="0">Aucun</option><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="-1">Illimités</option></select></label>
+  <label class="opt">Roue des événements à chaque nouvelle run <input type="checkbox" id="set-wheel"></label>
+  <details><summary class="small">Fréquence de chaque événement</summary><div id="wheel-list"></div></details>
   <label class="opt">Même randomisation pour les deux (mêmes dresseurs, mêmes Pokémon) <input type="checkbox" id="set-same"></label>
   <label class="opt">Fluidité (saut d’images) <select id="set-fs">
     <option value="0">Normal</option><option value="1">Rapide (téléphone lent)</option><option value="2">Très rapide</option></select></label>

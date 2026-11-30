@@ -376,7 +376,7 @@ const O = {
   zonesUsed: 0x154, expPercent: 0x156, options: 0x157, commandDone: 0x158,
 };
 const BLOCK_SIZE = 0x3b8;
-const LAYOUT_VERSION = 5;
+const LAYOUT_VERSION = 6;
 const CAUGHT = { mine: 0x338, partner: 0x378, size: 64 };
 const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, max: 3 };
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
@@ -408,6 +408,10 @@ class SoulLink {
     this.partnerSeen = 0;
     this.partnerParty = store.get("partnerParty", []);
     this.partnerCaught = store.get("partnerCaught", null);
+    this.bets = store.get("bets", []);
+    this.heals = store.get("heals", { badges: 0, used: 0 });
+    this.partnerMeta = null;
+    this.lowWatch = {};
     this.myParty = [];
     this.lastStateSent = "";
     this.lastStateTime = 0;
@@ -487,8 +491,17 @@ class SoulLink {
     }
     w8(O.enabled, 1);
     // options chosen on this device
-    w8(O.expPercent, settings.expPercent);
-    w8(O.options, (settings.zoneRule ? 0 : OPT_NO_ZONE_RULE) | (RUN.shiny ? OPT_ALWAYS_SHINY : 0));
+    const fx = runEffects();
+    w8(O.expPercent, fx.expPercent || settings.expPercent);
+    w8(O.options, (settings.zoneRule ? 0 : OPT_NO_ZONE_RULE) | (fx.shiny ? OPT_ALWAYS_SHINY : 0)
+      | (fx.starterClause ? 4 : 0) | (fx.hardCatch ? 8 : 0));
+    w8(0x15e, fx.capDelta & 0xff);
+    w8(0x15f, fx.trainerPct);
+    if (r8(0x15b) === 1) {
+      w8(0x15b, 0);
+      toast(`${this.partnerName} a déjà ce starter : choisis-en un autre !`, true);
+      unlock("too_slow");
+    }
     if (this.pendingCommand && r8(O.command) === 0) {
       w8(O.command, this.pendingCommand);
       this.pendingCommand = 0;
@@ -532,9 +545,14 @@ class SoulLink {
       this.lastDeathSeq++;
       if (!this.sentDeaths[death.id] && !this.graves.some((g) => g.player === this.me && g.id === death.id)) {
         this.sentDeaths[death.id] = death;
+        if (!this.graves.length) unlock("first_blood");
+        if (this.partnerParty.some((t) => linkOf(t) === death.metLoc && !(t.flags & (F_DEAD | F_EGG)))) unlock("traitor");
         this.graves.push({ player: this.me, ...death, time: now });
         this.store.set("graves", this.graves);
         this.store.set("sentDeaths", this.sentDeaths);
+        meta.data.totalDeaths += 1;
+        meta.save();
+        if (!this.linkedDead.includes(death.metLoc)) deathScreen(death, false);
         toast(`${speciesName(death.species)} (${linkName(death.metLoc)}) est mort…`, true);
       }
     }
@@ -591,7 +609,8 @@ class SoulLink {
 
     const pkey = JSON.stringify([party, details, this.stats, this.myCaught]);
     if (pkey !== this.lastPartySent || now - this.lastPartyTime > (inBattle ? 1500 : 20000)) {
-      if (this.net.send({ t: "party", from: this.me, mons: party, details, stats: this.stats, caught: this.myCaught, run: RUN.id })) {
+      if (this.net.send({ t: "party", from: this.me, mons: party, details, stats: this.stats, caught: this.myCaught, run: RUN.id,
+        meta: meta.summary(), bets: this.bets.filter((x) => x.by === this.me) })) {
         this.lastPartySent = pkey;
         this.lastPartyTime = now;
       }
@@ -621,6 +640,15 @@ class SoulLink {
     this.pendingKills = this.pendingKills.filter((k) => k.writeSeq === undefined || k.writeSeq >= rseq);
     this.store.set("pendingKills", this.pendingKills);
 
+    if (r8(O.catchBlocked) === 3 && inBattle) unlock("dupe");
+    this.watchSurvivor(party, inBattle);
+    if (now - (this.lastSlow || 0) > 2000) {
+      this.lastSlow = now;
+      this.resolveBets();
+      for (const a of ACHIEVEMENTS) if (a.check && !meta.data.ach[a.id]) { try { if (a.check(this)) unlock(a.id); } catch (e) { /* data not ready */ } }
+      if (this.stats.seconds) { meta.data.runSeconds[RUN.id] = this.stats.seconds; }
+    }
+
     this.updateBar(state);
   }
 
@@ -634,6 +662,8 @@ class SoulLink {
       this.partnerParty = m.mons || [];
       this.partnerDetails = m.details || [];
       this.partnerStats = m.stats || {};
+      if (m.meta) this.partnerMeta = m.meta;
+      if (m.bets && (!m.run || m.run === RUN.id)) this.mergeBets(m.bets);
       if (m.caught && (!m.run || m.run === RUN.id)) {
         this.partnerCaught = m.caught;
         this.store.set("partnerCaught", m.caught);
@@ -657,6 +687,13 @@ class SoulLink {
       }
     } else if (m.t === "tradeData") {
       if (this.trade && this.trade.id === m.id) this.trade.partnerData = m.data;
+    } else if (m.t === "bet") {
+      this.mergeBets([m.bet]);
+      toast(`${m.from} parie ${m.bet.guess === 3 ? "3+" : m.bet.guess} mort(s) pour ${m.bet.on === this.me ? "toi" : "lui"} avant le prochain badge 🎲`);
+    } else if (m.t === "newRunPending") {
+      pendingReset(m.info, m.from, false);
+    } else if (m.t === "newRunCancel") {
+      cancelReset(m.from);
     } else if (m.t === "runLost") {
       if (!this.runOver) this.endRun(m.reason || (m.from + " a perdu la run"), true);
     } else if (m.t === "newRun") {
@@ -675,6 +712,14 @@ class SoulLink {
       this.pendingKills.push({ loc: m.metLoc });
       this.store.set("pendingKills", this.pendingKills);
       toast(`Lien brisé : ${speciesName(m.species)} de ${m.from} est mort → ton Pokémon de ${linkName(m.metLoc)} meurt aussi`, true);
+      const victim = this.myParty.find((x) => linkOf(x) === m.metLoc && !(x.flags & (F_DEAD | F_EGG)));
+      if (victim) {
+        unlock("victim");
+        deathScreen(victim, true, m.from);
+        // my Pokémon died too: it counts in my deaths (bets, stats)
+        this.graves.push({ player: this.me, id: "link:" + m.id, metLoc: m.metLoc, species: victim.species, time: Date.now(), linked: true });
+        this.store.set("graves", this.graves);
+      }
     } else if (m.t === "ack") {
       if (this.sentDeaths[m.id]) {
         delete this.sentDeaths[m.id];
@@ -683,7 +728,77 @@ class SoulLink {
     }
   }
 
+  alive() { return this.myParty.filter((m) => !(m.flags & (F_DEAD | F_EGG))); }
+  myDeaths() { return this.graves.filter((g) => g.player === this.me).length; }
+  deathsOf(who) {
+    return who === this.me ? this.myDeaths() : Math.max((this.partnerStats || {}).deaths || 0, this.graves.filter((g) => g.player === who).length);
+  }
+  badgesOf(who) { return who === this.me ? (this.stats.badges || 0) : ((this.partnerStats || {}).badges || 0); }
+
+  // a Pokémon in the red (< 10 % HP) that is still alive when the battle ends
+  watchSurvivor(party, inBattle) {
+    if (inBattle) {
+      party.forEach((m, i) => { if (m.hp > 0 && m.maxHp && m.hp * 10 <= m.maxHp) this.lowWatch[i + ":" + m.species] = true; });
+    } else if (Object.keys(this.lowWatch).length) {
+      if (party.some((m, i) => this.lowWatch[i + ":" + m.species] && m.hp > 0 && !(m.flags & F_DEAD))) unlock("survivor");
+      this.lowWatch = {};
+    }
+  }
+
+  mergeBets(list) {
+    let changed = false;
+    for (const b of list || []) {
+      const cur = this.bets.find((x) => x.id === b.id);
+      if (!cur) { this.bets.push(b); changed = true; }
+      else if (b.resolved && !cur.resolved) { Object.assign(cur, b); changed = true; }
+    }
+    if (changed) this.store.set("bets", this.bets);
+  }
+
+  placeBet(on, guess) {
+    if (this.bets.some((b) => !b.resolved && b.by === this.me && b.on === on)) return;
+    const bet = { id: this.me + ":" + Date.now(), by: this.me, on, guess, d0: this.deathsOf(on), b0: this.badgesOf(on), time: Date.now() };
+    this.bets.push(bet);
+    this.store.set("bets", this.bets);
+    this.net.send({ t: "bet", from: this.me, bet });
+    toast(`Pari enregistré : ${guess === 3 ? "3+" : guess} mort(s) pour ${on === this.me ? "toi" : on} 🎲`);
+  }
+
+  // A bet is settled when its player gets the next badge (or the run ends).
+  resolveBets(force) {
+    let changed = false;
+    for (const b of this.bets) {
+      if (b.resolved) continue;
+      if (!force && this.badgesOf(b.on) <= b.b0) continue;
+      const actual = Math.max(0, this.deathsOf(b.on) - b.d0);
+      const diff = Math.abs(Math.min(actual, 3) - b.guess);
+      b.resolved = true; b.actual = actual; b.pts = diff === 0 ? 3 : diff === 1 ? 1 : 0;
+      changed = true;
+      if (b.by === this.me) {
+        meta.data.points += b.pts;
+        if (b.pts === 3) meta.data.betsExact += 1;
+        if (b.on === this.me && b.guess === 0 && actual >= 2) unlock("overconfident");
+        meta.save();
+        toast(`🎲 Pari sur ${b.on === this.me ? "toi" : b.on} : ${actual} mort(s) → +${b.pts} point(s)`);
+      }
+    }
+    if (changed) this.store.set("bets", this.bets);
+  }
+
+  healsLeft() {
+    const limit = runEffects().heals;
+    if (limit < 0) return Infinity;
+    const badges = this.stats.badges || 0;
+    if (this.heals.badges !== badges) this.heals = { badges, used: 0 };
+    return Math.max(0, limit - this.heals.used);
+  }
+
   command(name) {
+    if (name === "heal") {
+      if (this.healsLeft() <= 0) return toast(runHas("noheal") ? "Pas de soin à distance dans cette run 🚑" : "Plus de soin à distance avant le prochain badge.", true);
+      this.heals.used += 1;
+      this.store.set("heals", this.heals);
+    }
     this.pendingCommand = CMD[name];
     toast(name === "heal" ? "Soin en cours…" : "Ouverture… (dès que tu es libre de bouger)");
   }
@@ -701,7 +816,7 @@ class SoulLink {
   }
 
   offerTrade(loc) {
-    if (this.trades >= TRADE.max) return toast(`Plus d’échange possible dans cette run (${TRADE.max} max).`, true);
+    if (this.trades >= runEffects().trades) return toast(`Plus d’échange possible dans cette run (${runEffects().trades} max).`, true);
     if (Date.now() - this.partnerSeen > 6000) return toast(`${this.partnerName} n’est pas connecté.`, true);
     if (this.trade) return toast("Un échange est déjà en cours.", true);
     const id = String(Date.now());
@@ -716,12 +831,12 @@ class SoulLink {
     const mine = this.myParty.find(linked);
     const theirs = this.partnerParty.find(linked);
     const used = Math.max(this.trades, m.trades || 0);
-    if (this.trade || !mine || used >= TRADE.max) {
+    if (this.trade || !mine || used >= runEffects().trades) {
       this.net.send({ t: "tradeDecline", from: this.me, id: m.id });
       return;
     }
     const ok = window.confirm(`${m.from} propose d’échanger son ${theirs ? speciesName(theirs.species) : "Pokémon"} contre ton `
-      + `${speciesName(mine.species)} (${linkName(m.loc)}).\nÉchanges utilisés : ${used}/${TRADE.max}. Accepter ?`);
+      + `${speciesName(mine.species)} (${linkName(m.loc)}).\nÉchanges utilisés : ${used}/${runEffects().trades}. Accepter ?`);
     if (!ok) {
       this.net.send({ t: "tradeDecline", from: this.me, id: m.id });
       return;
@@ -769,7 +884,7 @@ class SoulLink {
       if (ok) {
         this.trades += 1;
         this.store.set("trades", this.trades);
-        toast(`Échange réussi ! (${this.trades}/${TRADE.max}) Pense à sauvegarder.`);
+        toast(`Échange réussi ! (${this.trades}/${runEffects().trades}) Pense à sauvegarder.`);
       } else {
         toast("L’import a échoué.", true);
       }
@@ -808,6 +923,11 @@ class SoulLink {
 
   async endRun(reason, fromPartner) {
     this.runOver = true;
+    this.resolveBets(true);
+    if ((this.stats.badges || 0) === 0) unlock("cursed");
+    SFX.gameover();
+    vibrate([500, 200, 500, 200, 1000]);
+    $("end").classList.add("gameover");
     if (!fromPartner) this.net.send({ t: "runLost", from: this.me, reason });
     if (window.cloud) window.cloud.report(this.summary());
     const me = this.summary(), them = this.partnerStats || {};
@@ -844,18 +964,30 @@ class SoulLink {
       + renderTeam(this.partnerName, this.partnerParty, this.partnerDetails, this.partnerStats);
     $("panel-pairs").innerHTML = renderPairs([this.me, this.partnerName], [this.myParty, this.partnerParty], this.graves);
     const info = manifest && poolEntry(this.me);
-    $("panel-info").textContent = runLabel() + (RUN.shiny ? " · ✨ événement : tout shiny !" : "")
+    $("panel-info").textContent = runLabel() + " · " + eventText(RUN.event)
+      + ` · soins à distance : ${this.healsLeft() === Infinity ? "illimités" : this.healsLeft() + " avant le prochain badge"}`
+      + (runEffects().starterClause ? " · clause du starter" : "")
       + (RUN.same !== false ? " · même ROM pour les deux" : " · ROM différentes")
       + (info ? ` · graine « ${info.seed} »` : "")
       + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
     $("panel-graves").innerHTML = renderGraves(this.graves);
     const pairs = this.tradeablePairs();
-    $("trade-title").textContent = `Échanges (${this.trades}/${TRADE.max})`;
-    $("panel-trades").innerHTML = this.trades >= TRADE.max ? '<div class="mute">Plus d’échange possible dans cette run.</div>'
+    $("trade-title").textContent = `Échanges (${this.trades}/${runEffects().trades})`;
+    $("panel-trades").innerHTML = this.trades >= runEffects().trades ? '<div class="mute">Plus d’échange possible dans cette run.</div>'
       : pairs.length ? pairs.map((p) => `<button class="ghost trade-btn" data-loc="${p.loc}">${esc(linkName(p.loc))} : `
         + `ton ${esc(speciesName(p.mine.species))} ⇄ son ${esc(speciesName(p.theirs.species))}</button>`).join("")
       : '<div class="mute">Aucune paire échangeable : il faut deux Pokémon vivants du même lieu, dans vos deux équipes.</div>';
     for (const btn of document.querySelectorAll(".trade-btn")) btn.onclick = () => this.offerTrade(Number(btn.dataset.loc));
+    $("cmd-heal").textContent = "❤️ Soigner" + (this.healsLeft() === Infinity ? "" : ` (${this.healsLeft()})`);
+    $("panel-bets").innerHTML = renderBets(this);
+    for (const btn of document.querySelectorAll(".bet-btn")) {
+      btn.onclick = () => {
+        const sel = [...document.querySelectorAll(".bet-sel")].find((x) => x.dataset.on === btn.dataset.on);
+        this.placeBet(btn.dataset.on, Number(sel.value));
+        this.renderPanel();
+      };
+    }
+    $("panel-ach").innerHTML = renderAchievements(this.partnerMeta, this.partnerName);
     if (window.cloud) window.cloud.history().then((h) => { $("panel-history").innerHTML = renderHistory(h); });
   }
 }
@@ -863,6 +995,12 @@ class SoulLink {
 // ---------------------------------------------------------------------------
 // Rendering helpers (also used by spectate.html)
 // ---------------------------------------------------------------------------
+
+// Pokémon sprites (PokeAPI sprite repository, HeartGold/SoulSilver style)
+function spriteImg(species, shiny) {
+  if (!species || species > 493) return "";
+  return `<img class="sprite" loading="lazy" alt="" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/heartgold-soulsilver/${shiny ? "shiny/" : ""}${species}.png">`;
+}
 
 function hpBar(hp, max) {
   const pct = max ? Math.round(100 * hp / max) : 0;
@@ -882,7 +1020,7 @@ function renderTeam(name, party, details, stats) {
     const ivs = d.ivs ? `IV ${d.ivs.join("/")}` : "";
     const moves = d.moves ? d.moves.filter((x) => x).map(moveName).join(" · ") : "";
     return `<div class="mon ${dead ? "dead" : ""}">
-      <div class="row1"><b>${egg ? "Œuf" : esc(speciesName(m.species))}</b> <span class="mute">N.${m.level}</span>
+      <div class="row1">${egg ? "" : spriteImg(m.species, m.flags & 8)}<b>${egg ? "Œuf" : esc(speciesName(m.species))}</b>${m.flags & 8 ? " ✨" : ""} <span class="mute">N.${m.level}</span>
         <span class="mute" style="margin-left:auto">${esc(linkName(linkOf(m)))}</span></div>
       ${egg ? "" : hpBar(m.hp, m.maxHp)}
       ${egg ? "" : `<div class="mute small">${m.hp}/${m.maxHp} PV · ${esc(natureName(d.nature))} · ${esc(abilityName(d.ability))}${d.item ? " · " + esc(itemName(d.item)) : ""}</div>
@@ -938,10 +1076,294 @@ function lowHpAlarm() {
 }
 
 // ---------------------------------------------------------------------------
+// Run events (wheel), rules, bets, achievements, effects
+// ---------------------------------------------------------------------------
+
+const LEGENDS = new Set([144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251, 377, 378, 379, 380, 381, 382, 383,
+  384, 385, 386, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493]);
+
+const EVENTS = [
+  { id: "normal", icon: "🎮", label: "Run normale", desc: "Aucune surprise. Juste vous et la mort." },
+  { id: "shiny", icon: "✨", label: "Tout shiny", desc: "Tous les Pokémon sauvages sont shiny." },
+  { id: "legend", icon: "🐉", label: "Légendaires partout", desc: "Il n’y a que des légendaires dans la nature." },
+  { id: "tough", icon: "💪", label: "Dresseurs costauds", desc: "Les dresseurs ont +10 % de niveaux." },
+  { id: "brutal", icon: "😡", label: "Dresseurs enragés", desc: "Les dresseurs ont +20 % de niveaux." },
+  { id: "lowcap", icon: "⬇️", label: "Niveau max −3", desc: "Le niveau maximum est 3 niveaux plus bas." },
+  { id: "highcap", icon: "⬆️", label: "Niveau max +3", desc: "Un peu de marge : niveau maximum +3." },
+  { id: "hardcatch", icon: "🥎", label: "Captures difficiles", desc: "Taux de capture d’origine (pas de bonus)." },
+  { id: "noheal", icon: "🚑", label: "Pas de soin à distance", desc: "Le bouton Soigner est désactivé : Centres Pokémon only." },
+  { id: "xp2", icon: "📈", label: "XP x2", desc: "Expérience doublée." },
+  { id: "xphalf", icon: "🐢", label: "XP x0,5", desc: "Expérience divisée par deux." },
+  { id: "notrade", icon: "🚫", label: "Pas d’échange", desc: "Aucun échange entre vous cette run." },
+  { id: "freetrade", icon: "🔁", label: "Échanges illimités", desc: "Échangez autant que vous voulez." },
+  { id: "chaos", icon: "🌀", label: "Chaos", desc: "Deux événements en même temps !" },
+];
+const EVENT_WEIGHTS = { never: 0, rare: 1, normal: 3, often: 6 };
+const DEFAULT_WHEEL = Object.fromEntries(EVENTS.map((e) => [e.id, e.id === "normal" ? "often" : "rare"]));
+const eventById = (id) => EVENTS.find((e) => e.id === id) || EVENTS[0];
+
+function wheelSettings() {
+  return Object.assign({}, DEFAULT_WHEEL, settings.wheel || {});
+}
+
+function pickWeighted(list, weight) {
+  const total = list.reduce((s, x) => s + weight(x), 0);
+  if (total <= 0) return list[0];
+  let r = Math.random() * total;
+  for (const x of list) { r -= weight(x); if (r < 0) return x; }
+  return list[list.length - 1];
+}
+
+// Event of the next run, drawn with the weights chosen in the settings.
+function drawEvent() {
+  const w = wheelSettings();
+  if (settings.wheelOn === false) return { ids: ["normal"] };
+  const first = pickWeighted(EVENTS, (e) => EVENT_WEIGHTS[w[e.id]] || 0);
+  if (first.id !== "chaos") return { ids: [first.id] };
+  const pool = EVENTS.filter((e) => !["normal", "chaos"].includes(e.id) && (EVENT_WEIGHTS[w[e.id]] || 0) > 0);
+  const a = pickWeighted(pool, () => 1);
+  const b = pickWeighted(pool.filter((e) => e !== a), () => 1) || a;
+  return { ids: ["chaos", a.id, b.id].filter((x, i, arr) => arr.indexOf(x) === i) };
+}
+
+// Rules of the run (chosen in the settings of whoever starts it)
+function runRules() {
+  return Object.assign({ starterClause: true, healsPerBadge: 3 }, (RUN.event && RUN.event.rules) || {});
+}
+const runHas = (id) => !!(RUN.event && RUN.event.ids && RUN.event.ids.includes(id));
+
+// Everything the run's event and rules change in the game.
+function runEffects() {
+  const rules = runRules();
+  return {
+    shiny: RUN.shiny || runHas("shiny"),
+    trainerPct: runHas("brutal") ? 120 : runHas("tough") ? 110 : 100,
+    capDelta: (runHas("lowcap") ? -3 : 0) + (runHas("highcap") ? 3 : 0),
+    hardCatch: runHas("hardcatch"),
+    expPercent: runHas("xp2") ? 200 : runHas("xphalf") ? 50 : null,
+    heals: runHas("noheal") ? 0 : rules.healsPerBadge,
+    trades: runHas("notrade") ? 0 : runHas("freetrade") ? 999 : TRADE.max,
+    starterClause: rules.starterClause !== false,
+  };
+}
+
+function eventText(ev) {
+  const ids = (ev && ev.ids) || ["normal"];
+  const shown = ids.filter((i) => i !== "chaos" || ids.length === 1);
+  return (ids.includes("chaos") ? "🌀 Chaos : " : "") + shown.map((i) => eventById(i).icon + " " + eventById(i).label).join(" + ");
+}
+
+// ---- overlays -------------------------------------------------------------
+
+function overlay(html, cls, ms) {
+  const el = document.createElement("div");
+  el.className = "fx " + (cls || "");
+  el.innerHTML = html;
+  el.onclick = () => el.remove();
+  document.body.appendChild(el);
+  if (ms) setTimeout(() => el.remove(), ms);
+  return el;
+}
+
+function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* no */ } }
+
+// small synth (no sound files)
+function playNotes(notes, type = "triangle", vol = 0.08) {
+  if (settings.lowHpSound === false) return;
+  try {
+    const ctx = lowHpAlarm.ctx || (lowHpAlarm.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    let t = ctx.currentTime;
+    for (const [freq, dur] of notes) {
+      if (freq) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.95);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t); o.stop(t + dur);
+      }
+      t += dur;
+    }
+  } catch (e) { /* no audio */ }
+}
+const SFX = {
+  death: () => playNotes([[392, 0.18], [370, 0.18], [349, 0.18], [330, 0.6]], "sawtooth", 0.05),
+  broken: () => playNotes([[220, 0.12], [0, 0.05], [220, 0.12], [0, 0.05], [165, 0.9]], "square", 0.06),
+  // Chopin's funeral march (public domain)
+  gameover: () => playNotes([[147, 0.6], [147, 0.45], [147, 0.15], [147, 0.6], [175, 0.45], [165, 0.15],
+    [165, 0.45], [147, 0.15], [147, 0.45], [139, 0.15], [147, 1.2]], "triangle", 0.12),
+  achievement: () => playNotes([[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.3]], "square", 0.04),
+  wheelTick: () => playNotes([[880, 0.03]], "square", 0.02),
+  wheelEnd: () => playNotes([[659, 0.12], [784, 0.12], [988, 0.4]], "triangle", 0.08),
+};
+
+function deathScreen(mon, linked, partnerName) {
+  if (linked) {
+    overlay(`<div class="fx-big">💔</div><div class="fx-title">LIEN BRISÉ</div>
+      <div>Ton <b>${esc(speciesName(mon.species))}</b> meurt avec celui de ${esc(partnerName)}…</div>
+      <div class="mute small">${esc(linkName(mon.metLoc))}</div>`, "fx-red fx-shake", 4500);
+    SFX.broken();
+    vibrate([200, 100, 400]);
+  } else {
+    overlay(`<div class="fx-big">💀</div><div class="fx-title">${esc(speciesName(mon.species))} est mort</div>
+      <div class="mute small">${esc(linkName(mon.metLoc))}</div>`, "fx-dark", 3500);
+    SFX.death();
+    vibrate(300);
+  }
+}
+
+// Wheel shown once per run on each device.
+function showWheel(ev, onDone) {
+  const ids = (ev && ev.ids) || ["normal"];
+  const final = ids.includes("chaos") ? eventById("chaos") : eventById(ids[0]);
+  const el = overlay(`<div class="mute">Run ${RUN.id} — la roue tourne…</div>
+    <div class="wheel"><div class="wheel-item" id="wheel-item">🎰</div></div>
+    <div id="wheel-desc" class="mute" style="min-height:3em"></div>`, "fx-wheel");
+  el.onclick = null;
+  const item = el.querySelector("#wheel-item");
+  let k = 0, delay = 60;
+  const spin = () => {
+    const e = k < 26 ? EVENTS[Math.floor(Math.random() * EVENTS.length)] : final;
+    item.textContent = e.icon + " " + e.label;
+    SFX.wheelTick();
+    k++;
+    if (k <= 26) { delay *= 1.12; setTimeout(spin, delay); return; }
+    SFX.wheelEnd();
+    item.textContent = eventText(ev);
+    el.querySelector("#wheel-desc").innerHTML = ids.filter((i) => i !== "chaos" || ids.length === 1)
+      .map((i) => esc(eventById(i).desc)).join("<br>") + "<br><br><b>Touchez pour jouer</b>";
+    el.onclick = () => { el.remove(); if (onDone) onDone(); };
+  };
+  spin();
+}
+
+// ---- player meta (kept across runs, in the cloud) --------------------------
+
+const meta = {
+  data: null,
+  player: null,
+  load(player, cloudMeta) {
+    this.player = player;
+    const local = store.get(player + "_meta", null);
+    this.data = Object.assign({ points: 0, betsExact: 0, ach: {}, totalDeaths: 0, runs: 0, seen: {}, runSeconds: {} },
+      (cloudMeta && (!local || (cloudMeta.t || 0) >= (local.t || 0))) ? cloudMeta : local || {});
+    if (this.data.lastRun !== RUN.id) {
+      this.data.lastRun = RUN.id;
+      this.data.runs += 1;
+      this.save();
+    }
+  },
+  save() {
+    this.data.t = Date.now();
+    store.set(this.player + "_meta", this.data);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (window.cloud && SB) window.cloud.rpc("sl_put_meta", { p_meta: this.data }).catch(() => {});
+    }, 4000);
+  },
+  summary() {
+    return { points: this.data.points, ach: Object.keys(this.data.ach).length };
+  },
+};
+
+// ---- achievements ------------------------------------------------------------
+
+// check(s): s = SoulLink instance, called every 2 s. Hidden ones show "???" until unlocked.
+const ACHIEVEMENTS = [
+  { id: "first_catch", name: "Premier compagnon", desc: "Utiliser sa première zone de capture.", check: (s) => s.stats.zones >= 1 },
+  { id: "badge1", name: "Premier badge", desc: "Gagner un badge.", check: (s) => s.stats.badges >= 1 },
+  { id: "badge4", name: "À mi-chemin", desc: "4 badges dans une run.", check: (s) => s.stats.badges >= 4 },
+  { id: "badge8", name: "Maître de Johto", desc: "8 badges dans une run.", check: (s) => s.stats.badges >= 8 },
+  { id: "badge16", name: "Légende de Kanto", desc: "16 badges dans une run.", check: (s) => s.stats.badges >= 16 },
+  { id: "full_team", name: "Équipe complète", desc: "6 Pokémon vivants dans l’équipe.", check: (s) => s.alive().length >= 6 },
+  { id: "lvl50", name: "Vétéran", desc: "Un Pokémon niveau 50.", check: (s) => s.myParty.some((m) => m.level >= 50 && !(m.flags & F_EGG)) },
+  { id: "trade1", name: "Donnant-donnant", desc: "Faire un échange entre vous.", check: (s) => s.trades >= 1 },
+  { id: "trade3", name: "Marchand de tapis", desc: "3 échanges dans une run.", check: (s) => s.trades >= 3 },
+  { id: "bonus", name: "Cadeau !", desc: "Obtenir un Pokémon bonus ★.", check: (s) => s.myParty.some((m) => m.flags & F_BONUS) },
+  { id: "legend", name: "Légendaire", desc: "Un légendaire vivant dans l’équipe.", check: (s) => s.alive().some((m) => LEGENDS.has(m.species)) },
+  { id: "shiny", name: "Brillant", desc: "Un shiny dans l’équipe.", check: (s) => s.myParty.some((m) => m.flags & 8) },
+  { id: "zones10", name: "Explorateur", desc: "10 zones utilisées dans une run.", check: (s) => s.stats.zones >= 10 },
+  { id: "trainers50", name: "Bagarreur", desc: "50 dresseurs battus dans une run.", check: (s) => s.stats.trainers >= 50 },
+  { id: "nodeath1", name: "Sans bavure", desc: "Premier badge sans aucune mort.", check: (s) => s.stats.badges >= 1 && s.myDeaths() === 0 },
+  { id: "nodeath4", name: "Intouchable", desc: "4 badges sans aucune mort.", check: (s) => s.stats.badges >= 4 && s.myDeaths() === 0 },
+  { id: "deaths10", name: "Fossoyeur", desc: "10 Pokémon morts au total.", check: () => meta.data.totalDeaths >= 10 },
+  { id: "deaths50", name: "Croque-mort", desc: "50 Pokémon morts au total.", check: () => meta.data.totalDeaths >= 50 },
+  { id: "runs5", name: "Acharné", desc: "Jouer 5 runs.", check: () => meta.data.runs >= 5 },
+  { id: "runs20", name: "Accro", desc: "Jouer 20 runs.", check: () => meta.data.runs >= 20 },
+  { id: "marathon", name: "Marathon", desc: "10 h de jeu au total.", check: () => Object.values(meta.data.runSeconds).reduce((a, b) => a + b, 0) >= 36000 },
+  { id: "wheel", name: "Tourne la roue", desc: "Tomber sur un événement.", check: () => !!RUN.event && !runHas("normal") },
+  { id: "bet_exact", name: "Devin", desc: "Gagner un pari exact.", check: () => meta.data.betsExact >= 1 },
+  { id: "bet_oracle", name: "Oracle", desc: "3 paris exacts.", check: () => meta.data.betsExact >= 3 },
+  { id: "points20", name: "Bookmaker", desc: "20 points de paris.", check: () => meta.data.points >= 20 },
+  // hidden
+  { id: "jackpot", hidden: true, name: "Jackpot", desc: "Un légendaire bonus ★.", check: (s) => s.myParty.some((m) => (m.flags & F_BONUS) && LEGENDS.has(m.species)) },
+  { id: "speedrun", hidden: true, name: "Pressé", desc: "Premier badge en moins de 30 min de jeu.", check: (s) => s.stats.badges >= 1 && s.stats.seconds > 0 && s.stats.seconds < 1800 },
+  { id: "insomnia", hidden: true, name: "Insomniaque", desc: "Jouer entre 2 h et 5 h du matin.", check: () => { const h = new Date().getHours(); return h >= 2 && h < 5; } },
+  { id: "graveyard", hidden: true, name: "Cimetière plein", desc: "6 morts dans une seule run.", check: (s) => s.myDeaths() >= 6 },
+  { id: "dazzled", hidden: true, name: "Ébloui", desc: "Tomber sur « Tout shiny ».", check: () => runHas("shiny") },
+  { id: "chaos", hidden: true, name: "Agent du chaos", desc: "Tomber sur « Chaos ».", check: () => runHas("chaos") },
+  { id: "first_blood", hidden: true, name: "Premier sang", desc: "Être le premier à perdre un Pokémon dans la run." },
+  { id: "traitor", hidden: true, name: "Traître", desc: "Ta mort a tué le Pokémon de l’autre." },
+  { id: "victim", hidden: true, name: "Victime collatérale", desc: "Perdre un Pokémon à cause de l’autre." },
+  { id: "cursed", hidden: true, name: "Run maudite", desc: "Perdre une run avant le premier badge." },
+  { id: "quitter", hidden: true, name: "Lâcheur", desc: "Relancer une run alors que personne n’est mort." },
+  { id: "saved", hidden: true, name: "Sauvé par le gong", desc: "Annuler un reset." },
+  { id: "survivor", hidden: true, name: "Sur le fil", desc: "Un Pokémon à moins de 10 % de PV survit au combat." },
+  { id: "too_slow", hidden: true, name: "Trop lent", desc: "Vouloir un starter que l’autre a déjà pris." },
+  { id: "dupe", hidden: true, name: "Chasse gardée", desc: "Tomber sur un Pokémon que l’autre a déjà." },
+  { id: "overconfident", hidden: true, name: "Excès de confiance", desc: "Parier 0 mort sur toi et en perdre 2 ou plus." },
+];
+
+function unlock(id) {
+  if (!meta.data || meta.data.ach[id]) return;
+  const a = ACHIEVEMENTS.find((x) => x.id === id);
+  if (!a) return;
+  meta.data.ach[id] = Date.now();
+  meta.save();
+  toast(`🏆 Succès débloqué : ${a.name} — ${a.desc}`);
+  SFX.achievement();
+}
+
+function renderAchievements(partnerSummary, partnerName) {
+  const got = meta.data ? meta.data.ach : {};
+  const n = Object.keys(got).length;
+  const list = ACHIEVEMENTS.map((a) => {
+    const ok = !!got[a.id];
+    if (!ok && a.hidden) return `<div class="ach locked">❓ <b>???</b> <span class="mute small">succès caché</span></div>`;
+    return `<div class="ach ${ok ? "" : "locked"}">${ok ? "🏆" : "🔒"} <b>${esc(a.name)}</b> <span class="mute small">${esc(a.desc)}</span></div>`;
+  }).join("");
+  return `<div class="mute small">${n}/${ACHIEVEMENTS.length} pour toi`
+    + (partnerSummary ? ` · ${esc(partnerName)} : ${partnerSummary.ach ?? "?"}/${ACHIEVEMENTS.length}` : "") + `</div>${list}`;
+}
+
+// ---- bets -------------------------------------------------------------------
+
+function renderBets(s) {
+  const players = [s.me, s.partnerName];
+  const open = s.bets.filter((b) => !b.resolved);
+  const rows = players.map((on) => {
+    const mine = open.find((b) => b.by === s.me && b.on === on);
+    const theirs = open.find((b) => b.by === s.partnerName && b.on === on);
+    const who = on === s.me ? "toi" : esc(on);
+    let html = `<div class="bet"><b>Morts de ${who} avant son prochain badge</b><br>`;
+    html += mine ? `Ton pari : <b>${mine.guess === 3 ? "3+" : mine.guess}</b> (en cours)`
+      : `<select data-on="${esc(on)}" class="bet-sel"><option value="0">0</option><option value="1">1</option>`
+        + `<option value="2">2</option><option value="3">3+</option></select> <button class="ghost bet-btn" data-on="${esc(on)}">Parier</button>`;
+    if (theirs) html += `<br><span class="mute small">Pari de ${esc(s.partnerName)} : ${theirs.guess === 3 ? "3+" : theirs.guess}</span>`;
+    return html + "</div>";
+  }).join("");
+  const done = s.bets.filter((b) => b.resolved).slice(-6).reverse().map((b) =>
+    `<div class="mute small">${esc(b.by)} a parié ${b.guess === 3 ? "3+" : b.guess} sur ${esc(b.on)} → ${b.actual} mort(s) : +${b.pts} pt</div>`).join("");
+  const pts = `<div class="small">Points : ${esc(s.me)} <b>${meta.data.points}</b> · ${esc(s.partnerName)} <b>${(s.partnerMeta && s.partnerMeta.points) ?? "?"}</b>`
+    + ` <span class="mute">(exact = 3 pts, à 1 près = 1 pt)</span></div>`;
+  return pts + rows + done;
+}
+
+// ---------------------------------------------------------------------------
 // Accounts + cloud sync (Supabase RPCs protected by the player's code)
 // ---------------------------------------------------------------------------
 
-const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty", "trades"];
+const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty", "trades", "bets", "heals"];
 
 function u8ToB64(u8) {
   let s = "";
@@ -990,7 +1412,8 @@ class CloudSync {
       return;
     }
     if (this.cloud.run_id) {
-      RUN = { id: this.cloud.run_id, shiny: !!this.cloud.shiny, same: this.cloud.same_rom !== false, roms: this.cloud.roms || null };
+      RUN = { id: this.cloud.run_id, shiny: !!this.cloud.shiny, same: this.cloud.same_rom !== false, roms: this.cloud.roms || null,
+              event: this.cloud.event || null };
       store.set("run", RUN);
       this.store = runStore(this.player);
     }
@@ -1053,7 +1476,7 @@ class CloudSync {
     try { return await this.rpc("sl_history"); } catch (e) { return []; }
   }
   async newRun(run) {
-    return this.rpc("sl_new_run", { p_run: run.id, p_shiny: run.shiny, p_roms: run.roms, p_same: run.same });
+    return this.rpc("sl_new_run", { p_run: run.id, p_shiny: run.shiny, p_roms: run.roms, p_same: run.same, p_event: run.event });
   }
   async periodic(gm) {
     if (!SB) return;
@@ -1085,21 +1508,72 @@ let soul = null;
 function nextRun() {
   const used = Math.max(RUN.id, ...Object.values(RUN.roms || {}));
   const same = settings.sameRom !== false;
+  const event = drawEvent();
+  event.rules = { starterClause: settings.starterClause !== false, healsPerBadge: settings.healsPerBadge ?? 3 };
+  // pool entries after the last used one, of the right kind (legendaries or not), wrapping around
+  const pool = manifest.pool.slice().sort((a, b) => a.id - b.id);
+  const wantLegend = event.ids.includes("legend");
+  const fits = (e) => (!!e.label) === wantLegend;
+  const order = pool.filter((e) => e.id > used).concat(pool.filter((e) => e.id <= used));
+  const picks = order.filter(fits);
+  const take = picks.length ? picks : order;
   const roms = {};
-  manifest.players.forEach((p, i) => { roms[p] = same ? used + 1 : used + 1 + i; });
-  const shiny = Math.random() < ((manifest.eventChance || {}).alwaysShiny || 0);
-  return { id: RUN.id + 1, shiny, same, roms };
+  manifest.players.forEach((p, i) => { roms[p] = (same ? take[0] : take[Math.min(i, take.length - 1)]).id; });
+  return { id: RUN.id + 1, shiny: event.ids.includes("shiny"), same, roms, event };
 }
 
+let PENDING = null; // reset waiting for the 10 s countdown
+
 async function startNewRun() {
+  if (PENDING) return;
   const next = nextRun();
   if (!confirm(`Lancer la run ${next.id} pour vous deux (${next.same ? "même ROM" : "ROM différentes"}) ? `
-    + "La run actuelle sera terminée (elle reste dans l’historique).")) return;
+    + "La run actuelle sera terminée (elle reste dans l’historique). Vous aurez 10 secondes pour annuler.")) return;
+  if (soul && !soul.graves.length) unlock("quitter");
+  if (soul) soul.net.send({ t: "newRunPending", from: soul.me, info: next });
+  pendingReset(next, soul ? soul.me : "", true);
+}
+
+// 10 s countdown on both phones; either player can cancel.
+function pendingReset(info, from, mine) {
+  if (PENDING) PENDING.el.remove();
+  const el = overlay(`<div class="fx-big">⏳</div><div class="fx-title">Nouvelle run dans <span id="reset-count">10</span> s</div>
+    <div>${mine ? "Tu relances" : esc(from) + " relance"} la run ${info.id}.</div>
+    <button id="reset-cancel" style="margin-top:14px">Annuler</button>`, "fx-dark");
+  el.onclick = null;
+  PENDING = { info, mine, el, left: 10 };
+  el.querySelector("#reset-cancel").onclick = () => {
+    if (soul) soul.net.send({ t: "newRunCancel", from: soul.me });
+    cancelReset(null);
+  };
+  PENDING.timer = setInterval(async () => {
+    if (!PENDING) return;
+    PENDING.left -= 1;
+    const c = document.getElementById("reset-count");
+    if (c) c.textContent = PENDING.left;
+    if (PENDING.left > 0) return;
+    clearInterval(PENDING.timer);
+    if (!PENDING.mine) return; // the one who started commits
+    await commitNewRun(PENDING.info);
+  }, 1000);
+}
+
+function cancelReset(by) {
+  if (!PENDING) return;
+  clearInterval(PENDING.timer);
+  PENDING.el.remove();
+  PENDING = null;
+  unlock("saved");
+  toast(by ? `${by} a annulé le reset 😮‍💨` : "Reset annulé.");
+}
+
+async function commitNewRun(next) {
   if (soul && !soul.runOver && window.cloud) await window.cloud.report(soul.summary());
   try {
     if (window.cloud && SB) await window.cloud.newRun(next);
   } catch (e) {
     alert("Impossible de lancer la run : " + e.message);
+    PENDING = null;
     return;
   }
   RUN = next;
@@ -1198,7 +1672,11 @@ async function boot() {
   window.cloud = new CloudSync(player, pin);
   await window.cloud.pullState();
 
-  if (RUN.shiny) toast("✨ Événement : tous les Pokémon sauvages sont shiny dans cette run !");
+  meta.load(player, window.cloud.cloud && window.cloud.cloud.meta);
+  if (RUN.event && !store.get(player + "_wheelShown_" + RUN.id, false)) {
+    store.set(player + "_wheelShown_" + RUN.id, true);
+    showWheel(RUN.event);
+  }
   const vanilla = await idbGet("vanilla");
   if (vanilla) {
     try {
@@ -1286,6 +1764,18 @@ if (document.body.dataset.page === "spectate") {
   $("set-sound").checked = settings.lowHpSound;
   $("set-fs").value = settings.frameskip;
   $("set-same").checked = settings.sameRom !== false;
+  $("set-starter").checked = settings.starterClause !== false;
+  $("set-starter").onchange = () => { settings.starterClause = $("set-starter").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
+  $("set-heals").value = String(settings.healsPerBadge ?? 3);
+  $("set-heals").onchange = () => { settings.healsPerBadge = Number($("set-heals").value); saveSettings(); toast("Appliqué à la prochaine run"); };
+  $("set-wheel").checked = settings.wheelOn !== false;
+  $("set-wheel").onchange = () => { settings.wheelOn = $("set-wheel").checked; saveSettings(); };
+  const ws = wheelSettings();
+  $("wheel-list").innerHTML = EVENTS.map((e) => `<label class="opt small">${e.icon} ${esc(e.label)}
+    <select data-ev="${e.id}">${Object.keys(EVENT_WEIGHTS).map((k) => `<option value="${k}" ${ws[e.id] === k ? "selected" : ""}>${{ never: "Jamais", rare: "Rare", normal: "Normal", often: "Souvent" }[k]}</option>`).join("")}</select></label>`).join("");
+  for (const sel of document.querySelectorAll("#wheel-list select")) {
+    sel.onchange = () => { settings.wheel = Object.assign(wheelSettings(), { [sel.dataset.ev]: sel.value }); saveSettings(); };
+  }
   $("set-same").onchange = () => { settings.sameRom = $("set-same").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-exp").onchange = () => { settings.expPercent = Number($("set-exp").value); saveSaveSettings(); };
   $("set-zone").onchange = () => { settings.zoneRule = $("set-zone").checked; saveSaveSettings(); };
