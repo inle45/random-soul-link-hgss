@@ -1,5 +1,5 @@
 {
- "version": "1796070433",
+ "version": "1796070479",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -81,6 +81,18 @@
     "Piplup",
     "Chikorita",
     "Charmander"
+   ]
+  },
+  {
+   "id": 7,
+   "patch": "pool/run7.bps",
+   "seed": "soullink-pool-7",
+   "runBin": 126650880,
+   "label": "Légendaires partout !",
+   "starters": [
+    "Weedle",
+    "Hoppip",
+    "Dratini"
    ]
   }
  ],
