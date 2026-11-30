@@ -63,7 +63,7 @@ def build_run(pool_cfg, base, k, players):
         line = next((l.split(":", 1)[1].strip() for l in summary.splitlines() if l.startswith("starters:")), "")
         starters[who] = [s.strip().capitalize() for s in line.split(",") if s.strip()]
         print(f"pool run {k} {who}: {len(pack)} bytes", flush=True)
-    return {"id": k, "packs": packs, "seed": args[1], "label": variant["label"] if variant else "", "starters": starters}
+    return {"id": k, "pack": packs[players[0]], "packs": packs, "seed": args[1], "label": variant["label"] if variant else "", "starters": starters}
 
 
 def write_manifest(vanilla_sha, config, base_info, entries):

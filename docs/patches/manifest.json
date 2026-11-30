@@ -1,5 +1,5 @@
 {
- "version": "1796079238",
+ "version": "1796079329",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,7 +31,30 @@
      "Gastly",
      "Porygon"
     ]
-   }
+   },
+   "pack": "pool/run1-inle.slpk"
+  },
+  {
+   "id": 2,
+   "packs": {
+    "Inle": "pool/run2-inle.slpk",
+    "Louis": "pool/run2-louis.slpk"
+   },
+   "seed": "soullink-pool-2",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Zubat",
+     "Togepi",
+     "Lotad"
+    ],
+    "Louis": [
+     "Abra",
+     "Treecko",
+     "Pidgey"
+    ]
+   },
+   "pack": "pool/run2-inle.slpk"
   }
  ],
  "eventChance": {
