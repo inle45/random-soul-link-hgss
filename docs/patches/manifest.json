@@ -1,5 +1,5 @@
 {
- "version": "1796081773",
+ "version": "1796082099",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,293 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "9b3c73cad570",
+  "version": "658d7e2f90a2",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 1,
-   "pack": "pool/run1-inle.slpk",
+   "id": 20,
+   "pack": "pool/run20-inle.slpk",
    "packs": {
-    "Inle": "pool/run1-inle.slpk",
-    "Louis": "pool/run1-louis.slpk"
+    "Inle": "pool/run20-inle.slpk",
+    "Louis": "pool/run20-louis.slpk"
    },
-   "seed": "soullink-pool-1",
+   "seed": "soullink-pool-20",
    "label": "",
    "starters": {
     "Inle": [
-     "Nidoran♀",
-     "Slakoth",
-     "Abra"
-    ],
-    "Louis": [
-     "Charmander",
-     "Gastly",
-     "Porygon"
-    ]
-   }
-  },
-  {
-   "id": 2,
-   "pack": "pool/run2-inle.slpk",
-   "packs": {
-    "Inle": "pool/run2-inle.slpk",
-    "Louis": "pool/run2-louis.slpk"
-   },
-   "seed": "soullink-pool-2",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Zubat",
-     "Togepi",
-     "Lotad"
-    ],
-    "Louis": [
-     "Abra",
-     "Treecko",
-     "Pidgey"
-    ]
-   }
-  },
-  {
-   "id": 3,
-   "pack": "pool/run3-inle.slpk",
-   "packs": {
-    "Inle": "pool/run3-inle.slpk",
-    "Louis": "pool/run3-louis.slpk"
-   },
-   "seed": "soullink-pool-3",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Trapinch",
-     "Horsea",
-     "Duskull"
-    ],
-    "Louis": [
-     "Hoppip",
-     "Charmander",
-     "Geodude"
-    ]
-   }
-  },
-  {
-   "id": 4,
-   "pack": "pool/run4-inle.slpk",
-   "packs": {
-    "Inle": "pool/run4-inle.slpk",
-    "Louis": "pool/run4-louis.slpk"
-   },
-   "seed": "soullink-pool-4",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Elekid",
-     "Whismur",
-     "Lotad"
-    ],
-    "Louis": [
-     "Charmander",
-     "Igglybuff",
-     "Piplup"
-    ]
-   }
-  },
-  {
-   "id": 5,
-   "pack": "pool/run5-inle.slpk",
-   "packs": {
-    "Inle": "pool/run5-inle.slpk",
-    "Louis": "pool/run5-louis.slpk"
-   },
-   "seed": "soullink-pool-5",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Ralts",
      "Lotad",
-     "Geodude"
-    ],
-    "Louis": [
-     "Bellsprout",
-     "Machop",
-     "Happiny"
-    ]
-   }
-  },
-  {
-   "id": 6,
-   "pack": "pool/run6-inle.slpk",
-   "packs": {
-    "Inle": "pool/run6-inle.slpk",
-    "Louis": "pool/run6-louis.slpk"
-   },
-   "seed": "soullink-pool-6",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Caterpie",
-     "Larvitar",
-     "Elekid"
-    ],
-    "Louis": [
-     "Mudkip",
-     "Caterpie",
-     "Ralts"
-    ]
-   }
-  },
-  {
-   "id": 7,
-   "pack": "pool/run7-inle.slpk",
-   "packs": {
-    "Inle": "pool/run7-inle.slpk",
-    "Louis": "pool/run7-louis.slpk"
-   },
-   "seed": "soullink-pool-7",
-   "label": "Légendaires partout !",
-   "starters": {
-    "Inle": [
-     "Swinub",
-     "Mudkip",
-     "Ralts"
-    ],
-    "Louis": [
-     "Treecko",
-     "Dratini",
-     "Swinub"
-    ]
-   }
-  },
-  {
-   "id": 8,
-   "pack": "pool/run8-inle.slpk",
-   "packs": {
-    "Inle": "pool/run8-inle.slpk",
-    "Louis": "pool/run8-louis.slpk"
-   },
-   "seed": "soullink-pool-8",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Ralts",
-     "Totodile",
-     "Turtwig"
-    ],
-    "Louis": [
-     "Horsea",
-     "Weedle",
-     "Cleffa"
-    ]
-   }
-  },
-  {
-   "id": 9,
-   "pack": "pool/run9-inle.slpk",
-   "packs": {
-    "Inle": "pool/run9-inle.slpk",
-    "Louis": "pool/run9-louis.slpk"
-   },
-   "seed": "soullink-pool-9",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Horsea",
-     "Nidoran♀",
-     "Cyndaquil"
-    ],
-    "Louis": [
-     "Machop",
-     "Gastly",
-     "Rhyhorn"
-    ]
-   }
-  },
-  {
-   "id": 10,
-   "pack": "pool/run10-inle.slpk",
-   "packs": {
-    "Inle": "pool/run10-inle.slpk",
-    "Louis": "pool/run10-louis.slpk"
-   },
-   "seed": "soullink-pool-10",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Piplup",
-     "Machop",
-     "Abra"
-    ],
-    "Louis": [
-     "Abra",
-     "Totodile",
-     "Geodude"
-    ]
-   }
-  },
-  {
-   "id": 11,
-   "pack": "pool/run11-inle.slpk",
-   "packs": {
-    "Inle": "pool/run11-inle.slpk",
-    "Louis": "pool/run11-louis.slpk"
-   },
-   "seed": "soullink-pool-11",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Elekid",
-     "Duskull",
-     "Ralts"
-    ],
-    "Louis": [
-     "Rhyhorn",
-     "Elekid",
-     "Wurmple"
-    ]
-   }
-  },
-  {
-   "id": 12,
-   "pack": "pool/run12-inle.slpk",
-   "packs": {
-    "Inle": "pool/run12-inle.slpk",
-    "Louis": "pool/run12-louis.slpk"
-   },
-   "seed": "soullink-pool-12",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Trapinch",
-     "Nidoran♂",
-     "Togepi"
-    ],
-    "Louis": [
-     "Magnemite",
-     "Igglybuff",
-     "Oddish"
-    ]
-   }
-  },
-  {
-   "id": 13,
-   "pack": "pool/run13-inle.slpk",
-   "packs": {
-    "Inle": "pool/run13-inle.slpk",
-    "Louis": "pool/run13-louis.slpk"
-   },
-   "seed": "soullink-pool-13",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Happiny",
-     "Pichu",
-     "Wurmple"
-    ],
-    "Louis": [
-     "Mareep",
-     "Azurill",
+     "Turtwig",
      "Nidoran♀"
+    ],
+    "Louis": [
+     "Duskull",
+     "Spheal",
+     "Geodude"
     ]
    }
   }

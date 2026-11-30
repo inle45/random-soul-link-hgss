@@ -208,9 +208,60 @@ scr_seq_T20R0101_012:
 	GenderMsgBox msg_0543_T20R0101_00012, msg_0543_T20R0101_00013
 	WaitButton
 	CloseMsg
-	SetVar VAR_SCENE_ELMS_LAB, 1
-	SetVar VAR_SCENE_NEW_BARK_TOWN_OW, 1
+	@ Soul Link fast start: rival battle now, Poke Balls, Pokedex; Mr. Pokemon,
+	@ the Mystery Egg errand, Mom's call and the catching tutorial are skipped.
+	GiveItemNoCheck ITEM_POKE_BALL, 5
+	GiveItemNoCheck ITEM_APRICORN_BOX, 1
+	GivePokedex
+	SetFlag FLAG_GOT_POKEDEX
+	ScrCmd_573
+	RegisterGearNumber PHONE_CONTACT_PROF__OAK
+	CallStd std_play_rival_intro_music
+	BufferRivalsName 0
+	GetStarterChoice VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 152
+	GoToIfNe _SL_rival_b
+	TrainerBattle TRAINER_RIVAL_SILVER_7, 0, 0, 0
+	GoTo _SL_rival_done
+_SL_rival_b:
+	Compare VAR_SPECIAL_RESULT, 155
+	GoToIfNe _SL_rival_c
+	TrainerBattle TRAINER_RIVAL_SILVER_10, 0, 0, 0
+	GoTo _SL_rival_done
+_SL_rival_c:
+	TrainerBattle TRAINER_RIVAL_SILVER, 0, 0, 0
+_SL_rival_done:
+	CheckBattleWon VAR_SPECIAL_RESULT
+	Compare VAR_SPECIAL_RESULT, 0
+	GoToIfEq _SL_rival_lost
+	CallStd std_fade_end_rival_outro_music
+	HealParty
+	SetVar VAR_UNK_4075, 2
+	SetVar VAR_SCENE_MR_POKEMONS_HOUSE, 2
+	SetFlag FLAG_HIDE_MR_POKEMONS_HOUSE_OAK
+	SetFlag FLAG_HIDE_COMM_CLUB_CLOSED_LADIES
+	ClearFlag FLAG_HIDE_COMM_CLUB_RECEPTIONISTS
+	SetFlag FLAG_HIDE_NEW_BARK_RIVAL
+	SetFlag FLAG_HIDE_CHERRYGROVE_RIVAL
+	SetFlag FLAG_HIDE_ELMS_LAB_OFFICER
+	SetFlag FLAG_HIDE_ROUTE_30_BATTLERS
+	ClearFlag FLAG_HIDE_ROUTE_30_YOUNGSTER_JOEY
+	SetFlag FLAG_HIDE_ROUTE_30_APRICORN_MAN
+	SetFlag FLAG_GOT_APRICORN_BOX
+	SetFlag FLAG_WATCHED_CATCHING_TUTORIAL
+	SetFlag FLAG_TALKED_TO_MOM_AFTER_NAMING_RIVAL
+	ClearFlag FLAG_HIDE_CHERRYGROVE_MART_SPECIAL_CLERK
+	SetVar VAR_UNK_408B, 0
+	SetVar VAR_SCENE_ROUTE_30_OW, 2
+	SetVar VAR_SCENE_ROUTE_30_PHONE_CALL, 0
+	SetVar VAR_SCENE_ELMS_LAB, 4
+	SetVar VAR_SCENE_NEW_BARK_TOWN_OW, 3
 	ClearFlag FLAG_ELMS_LAB_PREVENT_PLAYER_ESCAPE
+	ReleaseAll
+	End
+
+_SL_rival_lost:
+	WhiteOut
 	ReleaseAll
 	End
 

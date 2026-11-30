@@ -85,10 +85,9 @@ scr_seq_0003_002:
 	PlaySE SEQ_SE_DP_SELECT
 	LockAll
 	FacePlayer
-	@ Soul Link: the nurse heals right away, no dialogue
+	@ Soul Link: the nurse heals right away, no dialogue, no jingle to wait for
 	HealParty
-	PlayFanfare SEQ_ME_ASA
-	WaitFanfare
+	PlaySE SEQ_SE_DP_SELECT
 	ReleaseAll
 	End
 
