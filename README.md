@@ -24,6 +24,29 @@ Un **Soul Link Nuzlocke randomisé à deux**, construit sur la décompilation
 
 ---
 
+## Sur téléphone Android (le plus simple)
+
+Pas d'installation : tout se passe dans Chrome.
+
+1. Ouvre le lien du jeu : **https://inle45.github.io/random-soul-link-hgss/**
+2. Touche ton prénom (**Inle** ou **Louis**).
+3. Choisis ton fichier **Pokémon HeartGold (US)**, en `.nds` ou en `.zip`. Le site le
+   transforme en version Soul Link et le garde sur le téléphone. C'est à faire
+   une seule fois.
+4. Touche **Jouer**. Ensuite, il suffit de rouvrir le lien.
+
+La connexion entre vous deux est automatique. En haut de l'écran, tu vois où est
+l'autre et le niveau max. Le bouton **Équipes** affiche vos deux équipes, les
+paires et le cimetière.
+
+- **Sauvegarde** : sauvegarde dans le jeu comme d'habitude. Le site enregistre
+  ta partie sur le téléphone toutes les 30 secondes.
+- Chacun a sa propre graine : des starters et des Pokémon sauvages différents.
+- Ajoute le lien à l'écran d'accueil (menu ⋮ de Chrome → « Ajouter à l'écran
+  d'accueil ») pour l'ouvrir comme une appli.
+
+La suite de ce README concerne la version PC (BizHawk) et le développement.
+
 ## 1. Ce qu'il faut installer (chacun de son côté)
 
 | Quoi | Pour quoi faire |
@@ -180,11 +203,14 @@ Pour les modifier : `pokeheartgold/src/soul_link.c` (tableaux `sJohtoLevelCaps` 
 pokeheartgold/                 la décompilation (base pret, modifiée)
   include/soul_link.h          bloc mémoire partagé avec le script Lua
   src/soul_link.c              level cap, fantôme du partenaire, morts liées
+docs/                          le site web (GitHub Pages) : EmulatorJS + patchs + synchro Supabase
 soullink/
   randomizer/randomize.py      randomizer (modifie les données avant compilation)
   bridge/soullink.py           relais + pont BizHawk + tableau de bord
   lua/soullink.lua             script BizHawk
   tools/export_gamedata.py     génère data/gamedata.json (noms)
+  tools/make_bps.py            crée les patchs BPS du site
+  tools/build_web_patches.sh   recompile les deux ROMs et les patchs du site
 ```
 
 Modifications du jeu :
