@@ -46,7 +46,7 @@ def make_bps(src, tgt, out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("vanilla")
-    ap.add_argument("--count", type=int, default=60)
+    ap.add_argument("--count", type=int, default=20)
     ap.add_argument("--start", type=int, default=1)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
@@ -90,9 +90,15 @@ def main():
             "starters": [s.strip().capitalize() for s in starters.split(",") if s.strip()],
         }
         print(f"pool run {k}: {(PATCHES / patch).stat().st_size} bytes", flush=True)
+        write_manifest(manifest_path, vanilla_sha, config, base, entries)  # usable after every run
     run([sys.executable, REPO / "soullink/randomizer/randomize.py", "--restore"])
     assert base_bytes == base_rom.read_bytes()
 
+    write_manifest(manifest_path, vanilla_sha, config, base, entries)
+    print(f"{len(entries)} runs in the pool")
+
+
+def write_manifest(path, vanilla_sha, config, base, entries):
     manifest = {
         "version": str(int(time.time())),
         "vanillaSha1": vanilla_sha,
@@ -102,8 +108,8 @@ def main():
         "pool": [entries[k] for k in sorted(entries)],
         "eventChance": config.get("eventChance", {}),
     }
-    manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n")
-    print(f"{len(manifest['pool'])} runs in the pool")
+    path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n")
+
 
 
 if __name__ == "__main__":

@@ -103,7 +103,10 @@ def backup_and_restore():
         if not bak.exists():
             bak.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, bak)
-        shutil.copy2(bak, src)
+        # Write (fresh mtime) only when the content differs: copying the old
+        # mtime back would make ninja think the build is already up to date.
+        if not src.exists() or src.read_bytes() != bak.read_bytes():
+            src.write_bytes(bak.read_bytes())
 
 
 def load_json(rel):
