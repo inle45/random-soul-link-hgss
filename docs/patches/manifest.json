@@ -1,5 +1,5 @@
 {
- "version": "1796080782",
+ "version": "1796080870",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -97,6 +97,28 @@
      "Charmander",
      "Igglybuff",
      "Piplup"
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "pack": "pool/run5-inle.slpk",
+   "packs": {
+    "Inle": "pool/run5-inle.slpk",
+    "Louis": "pool/run5-louis.slpk"
+   },
+   "seed": "soullink-pool-5",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Ralts",
+     "Lotad",
+     "Geodude"
+    ],
+    "Louis": [
+     "Bellsprout",
+     "Machop",
+     "Happiny"
     ]
    }
   }
