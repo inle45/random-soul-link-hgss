@@ -11,7 +11,7 @@ const CONFIG = {
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => {
-  for (const s of ["s-who", "s-rom", "s-busy", "play"]) $(s).classList.toggle("hidden", s !== id);
+  for (const s of ["s-who", "s-pin", "s-rom", "s-busy", "play"]) $(s).classList.toggle("hidden", s !== id);
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -213,15 +213,16 @@ function toast(text, bad) {
 // Transport: Supabase Realtime broadcast, or BroadcastChannel for local tests
 // ---------------------------------------------------------------------------
 
+const SB = (window.supabase && CONFIG.transport !== "local")
+  ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, { realtime: { params: { eventsPerSecond: 20 } } })
+  : null;
+
 class SupabaseTransport {
   constructor(me, onMessage) {
     this.ready = false;
     // a small API request so the free Supabase project counts as "active"
     fetch(CONFIG.supabaseUrl + "/rest/v1/", { headers: { apikey: CONFIG.supabaseKey } }).catch(() => {});
-    const client = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
-      realtime: { params: { eventsPerSecond: 20 } },
-    });
-    this.channel = client.channel("soullink:" + CONFIG.room, { config: { broadcast: { self: false } } });
+    this.channel = SB.channel("soullink:" + CONFIG.room, { config: { broadcast: { self: false } } });
     this.channel.on("broadcast", { event: "m" }, ({ payload }) => onMessage(payload));
     this.channel.subscribe((status) => { this.ready = status === "SUBSCRIBED"; });
   }
@@ -255,7 +256,14 @@ const O = {
 class SoulLink {
   constructor(me, partnerName) {
     const store = pstore(me);
-    this.store = store;
+    this.store = {
+      get: store.get,
+      set: (k, v) => {
+        const changed = JSON.stringify(store.get(k, null)) !== JSON.stringify(v);
+        store.set(k, v);
+        if (changed && RUN_STATE_KEYS.includes(k) && window.cloud) window.cloud.stateDirty = true;
+      },
+    };
     this.me = me;
     this.partnerName = partnerName;
     this.base = null;          // offset of gSoulLink in the wasm heap
@@ -481,11 +489,127 @@ class SoulLink {
           `<td>${ms[n] ? esc(speciesName(ms[n].species)) + (ms[n].dead ? " †" : "") : "—"}</td>`).join("")}</tr>`;
       }).join("");
     const info = manifest && manifest.players[this.me];
-    $("panel-info").textContent = info ? `Joueur : ${this.me} · graine « ${info.seed} » · starters : ${info.starters.join(", ")}` : "";
+    $("panel-info").textContent = (info ? `Joueur : ${this.me} · graine « ${info.seed} » · starters : ${info.starters.join(", ")}` : "")
+      + (window.cloud ? ` · Compte : ${window.cloud.status}` : "");
     $("panel-graves").innerHTML = this.graves.length ? this.graves.slice().reverse().map((g) =>
       `<tr><td>${new Date(g.time).toLocaleString()}</td><td>${esc(g.player)}</td><td>${esc(speciesName(g.species))}</td>
        <td class="mute">${esc(mapsecName(g.metLoc))}</td></tr>`).join("")
       : '<tr><td class="mute">Personne n’est mort. Pour l’instant.</td></tr>';
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Accounts + cloud sync (Supabase RPCs protected by the player's code)
+// ---------------------------------------------------------------------------
+
+const RUN_STATE_KEYS = ["graves", "sentDeaths", "processedDeaths", "pendingKills", "linkedDead", "partnerParty"];
+
+function u8ToB64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64ToU8(b64) {
+  const s = atob(b64);
+  const u8 = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+  return u8;
+}
+function hashU8(u8) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16) + ":" + u8.length;
+}
+
+class CloudSync {
+  constructor(player, pin) {
+    this.player = player;
+    this.pin = pin;
+    this.store = pstore(player);
+    this.status = SB ? "connexion…" : "désactivé";
+    this.cloud = null;
+    this.stateDirty = false;
+  }
+  async rpc(fn, args = {}) {
+    if (!SB) throw new Error("hors ligne");
+    const { data, error } = await SB.rpc(fn, { p_name: this.player, p_pin: this.pin, ...args });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  static async login(player, pin) {
+    if (!SB) return true;
+    const { data, error } = await SB.rpc("sl_login", { p_name: player, p_pin: pin });
+    if (error) throw new Error(error.message);
+    return data === true;
+  }
+  // Before the game starts: take the newest run state (graves, kills...).
+  async pullState() {
+    try {
+      this.cloud = await this.rpc("sl_get");
+    } catch (e) {
+      this.status = "hors ligne (" + e.message + ")";
+      return;
+    }
+    const localTime = this.store.get("stateSynced", 0);
+    if (this.cloud.state && this.cloud.state_updated > localTime) {
+      for (const k of RUN_STATE_KEYS) if (k in this.cloud.state) this.store.set(k, this.cloud.state[k]);
+      this.store.set("stateSynced", this.cloud.state_updated);
+    }
+    this.status = "synchronisé";
+  }
+  // Once the emulator runs: restore a newer save from another device, or upload ours.
+  async onGameStart(gm) {
+    const path = gm.getSaveFilePath();
+    const local = gm.FS.analyzePath(path).exists ? gm.FS.readFile(path) : null;
+    const synced = this.store.get("saveSynced", 0);
+    if (this.cloud && this.cloud.save_b64 && this.cloud.save_updated > synced) {
+      const bytes = b64ToU8(this.cloud.save_b64);
+      const dir = path.substring(0, path.lastIndexOf("/"));
+      try { gm.FS.mkdirTree ? gm.FS.mkdirTree(dir) : gm.FS.mkdir(dir); } catch (e) { /* exists */ }
+      gm.FS.writeFile(path, bytes);
+      gm.loadSaveFiles();
+      gm.functions.restart();
+      this.store.set("saveSynced", this.cloud.save_updated);
+      this.store.set("saveHash", hashU8(bytes));
+      toast("Sauvegarde récupérée depuis ton compte ☁️");
+    } else if (local && hashU8(local) !== this.store.get("saveHash", "")) {
+      await this.pushSave(local);
+    }
+    setInterval(() => this.periodic(gm), 20000);
+  }
+  async pushSave(bytes) {
+    const now = Date.now();
+    try {
+      if (await this.rpc("sl_put_save", { p_save: u8ToB64(bytes), p_time: now })) {
+        this.store.set("saveSynced", now);
+        this.store.set("saveHash", hashU8(bytes));
+        this.status = "sauvegardé à " + new Date(now).toLocaleTimeString();
+      }
+    } catch (e) {
+      this.status = "hors ligne (" + e.message + ")";
+    }
+  }
+  async pushState() {
+    const now = Date.now();
+    const state = {};
+    for (const k of RUN_STATE_KEYS) state[k] = this.store.get(k, null);
+    try {
+      if (await this.rpc("sl_put_state", { p_state: state, p_time: now })) {
+        this.store.set("stateSynced", now);
+        this.stateDirty = false;
+      }
+    } catch (e) {
+      this.status = "hors ligne (" + e.message + ")";
+    }
+  }
+  async periodic(gm) {
+    if (!SB) return;
+    try {
+      const bytes = gm.getSaveFile(true);
+      if (bytes && hashU8(bytes) !== this.store.get("saveHash", "")) await this.pushSave(bytes);
+    } catch (e) { console.error(e); }
+    if (this.stateDirty) await this.pushState();
   }
 }
 
@@ -533,6 +657,7 @@ function startEmulator(blob, player) {
       $("ff").classList.toggle("on", ff);
     };
     setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, 100);
+    if (window.cloud) window.cloud.onGameStart(gm).catch((e) => console.error(e));
   };
   const s = document.createElement("script");
   s.src = "emulatorjs/data/loader.js";
@@ -561,6 +686,28 @@ async function boot() {
   const player = URL_PLAYER || store.get("player", null);
   if (!player || !manifest.players[player]) { show("s-who"); return; }
 
+  // account: player + secret code
+  let pin = store.get(player + "_pin", null);
+  if (SB && !pin) {
+    show("s-pin");
+    $("pin-title").textContent = "Code secret de " + player;
+    $("pin-back").onclick = () => { store.set("player", null); boot(); };
+    $("pin-ok").onclick = async () => {
+      const value = $("pin-input").value.trim();
+      $("pin-err").textContent = "";
+      if (value.length < 4) { $("pin-err").textContent = "4 caractères minimum."; return; }
+      try {
+        if (await CloudSync.login(player, value)) { store.set(player + "_pin", value); boot(); }
+        else $("pin-err").textContent = "Mauvais code pour " + player + ".";
+      } catch (e) {
+        $("pin-err").textContent = "Connexion impossible : " + e.message;
+      }
+    };
+    return;
+  }
+  window.cloud = new CloudSync(player, pin);
+  await window.cloud.pullState();
+
   const saved = await idbGet(romKey(player, manifest));
   if (saved) { startEmulator(saved, player); return; }
 
@@ -583,6 +730,12 @@ async function boot() {
 $("change-who").onclick = () => { store.set("player", null); boot(); };
 $("open-panel").onclick = () => { if (soul) soul.renderPanel(); $("panel").classList.remove("hidden"); };
 $("close-panel").onclick = () => $("panel").classList.add("hidden");
+$("logout").onclick = () => {
+  const p = store.get("player", null);
+  if (p) store.set(p + "_pin", null);
+  store.set("player", null);
+  location.reload();
+};
 $("reset-rom").onclick = async () => {
   if (!confirm("Effacer la ROM préparée et revenir à l'écran de départ ? (ta sauvegarde de jeu est conservée)")) return;
   await idbClear();

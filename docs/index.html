@@ -62,6 +62,16 @@
   <button id="change-who" class="ghost">Changer de joueur</button>
 </div>
 
+<div id="s-pin" class="screen hidden">
+  <h1 id="pin-title">Ton code secret</h1>
+  <div class="mute" id="pin-help">Ce code protège ta partie et permet de la retrouver sur un autre appareil (téléphone, tablette, PC).<br>La première fois, choisis-le (4 caractères minimum) et retiens-le.</div>
+  <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password"
+         style="font-size:22px;padding:12px;border-radius:12px;border:0;width:200px;text-align:center">
+  <button id="pin-ok">Valider</button>
+  <div id="pin-err" style="color:var(--dead)"></div>
+  <button id="pin-back" class="ghost">Changer de joueur</button>
+</div>
+
 <div id="s-busy" class="screen hidden">
   <h1 id="busy-title">Préparation…</h1>
   <div id="progress"><div></div></div>
@@ -94,6 +104,7 @@
   <div class="mute" id="panel-info" style="font-size:13px"></div>
   <div class="row" style="justify-content:flex-start;margin-top:10px">
     <button class="ghost" id="reset-rom">Changer de ROM / joueur</button>
+    <button class="ghost" id="logout">Se déconnecter</button>
   </div>
 </div>
 
