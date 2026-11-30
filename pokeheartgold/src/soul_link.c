@@ -218,6 +218,12 @@ static void ScanPartyForDeaths(Party *party) {
         if (GetMonData(mon, MON_DATA_SPECIES, NULL) == SPECIES_NONE || GetMonData(mon, MON_DATA_IS_EGG, NULL)) {
             continue;
         }
+        // a dead Pokémon taken out of the PC comes back with full HP: keep it dead
+        if (BoxMonIsDead(Mon_GetBoxMon(mon)) && GetMonData(mon, MON_DATA_HP, NULL) != 0) {
+            u16 zero = 0;
+            SetMonData(mon, MON_DATA_HP, &zero);
+            continue;
+        }
         if (GetMonData(mon, MON_DATA_HP, NULL) != 0) {
             continue;
         }

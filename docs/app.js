@@ -1694,6 +1694,8 @@ function pendingReset(info, from, mine) {
     <button id="reset-cancel" style="margin-top:14px">Annuler</button>`, "fx-dark");
   el.onclick = null;
   PENDING = { info, mine, el, left: 10 };
+  // the one who started may have closed the page: don't leave the overlay forever
+  if (!mine) setTimeout(() => { if (PENDING && PENDING.el === el) { clearInterval(PENDING.timer); el.remove(); PENDING = null; } }, 25000);
   el.querySelector("#reset-cancel").onclick = () => {
     if (soul) soul.net.send({ t: "newRunCancel", from: soul.me });
     cancelReset(null);
