@@ -176,6 +176,10 @@ est lié à celui de Louis de la Route 30. Les starters sont liés entre eux
 Après être devenu Maître, par badges de Kanto : 51, 54, 54, 55, 56, 59, 59, 60 (Blue), 88 (Red).
 Pour les modifier : `pokeheartgold/src/soul_link.c` (tableaux `sJohtoLevelCaps` et `sKantoLevelCaps`), puis `make`.
 
+## Équilibrage
+
+Une centaine de dernières évolutions trop faibles ont des stats remontées (Papilusion, Dardargnan, Rattatac, Canarticho, Cadoizo, Lovdisc…) et certains talents inutiles sont remplacés. La liste complète est dans [soullink/BALANCE.md](soullink/BALANCE.md).
+
 ## Dépannage
 
 - **« pont non connecté »** dans BizHawk : `soullink.py` n'est pas lancé, ou
