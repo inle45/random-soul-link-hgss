@@ -46,7 +46,9 @@ STARTER_TEXT = "files/msgdata/msg/msg_0190.json"
 SPECIES_H = "include/constants/species.h"
 SPECIES_NAMES = "files/msgdata/msg/msg_0237.json"
 
-MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT] + STARTER_SRC
+CONFIG_H = "include/soullink_config.h"
+
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, CONFIG_H] + STARTER_SRC
 
 VANILLA_STARTERS = ["SPECIES_CHIKORITA", "SPECIES_CYNDAQUIL", "SPECIES_TOTODILE"]
 VANILLA_STARTER_TYPES = ["Grass", "Fire", "Water"]
@@ -300,6 +302,30 @@ def randomize_trainers(dex, picker, starter_map):
     save_json(TRAINERS, data)
 
 
+def encode_name(name):
+    """Player name in the game charset (A=0x12B, a=0x145, 0-9=0x121)."""
+    codes = []
+    for ch in name[:7]:
+        if "A" <= ch <= "Z":
+            codes.append(0x12B + ord(ch) - ord("A"))
+        elif "a" <= ch <= "z":
+            codes.append(0x145 + ord(ch) - ord("a"))
+        elif "0" <= ch <= "9":
+            codes.append(0x121 + ord(ch) - ord("0"))
+    if not codes:
+        raise SystemExit(f"name {name!r} has no usable letters")
+    return codes + [0xFFFF]
+
+
+def write_config(name, gender):
+    path = GAME / CONFIG_H
+    text = path.read_text()
+    codes = ", ".join(f"0x{c:03X}" for c in encode_name(name))
+    text = re.sub(r"#define SOULLINK_PLAYER_NAME .*", f"#define SOULLINK_PLAYER_NAME {{ {codes} }} // \"{name}\"", text)
+    text = re.sub(r"#define SOULLINK_PLAYER_GENDER \d+", f"#define SOULLINK_PLAYER_GENDER {gender}", text)
+    path.write_text(text)
+
+
 # ---------------------------------------------------------------------------
 
 def main():
@@ -312,6 +338,8 @@ def main():
     ap.add_argument("--wild-fully-random", dest="wild_similar", action="store_false",
                     help="wild Pokémon ignore strength (default: similar base stat total)")
     ap.add_argument("--legendaries", action="store_true", help="allow legendaries in the pools")
+    ap.add_argument("--name", default="Ethan", help="player name (the intro is skipped)")
+    ap.add_argument("--girl", action="store_true", help="play as Lyra instead of Ethan")
     args = ap.parse_args()
 
     if not (GAME / SPECIES_H).exists():
@@ -326,7 +354,8 @@ def main():
         ap.error("--seed is required (or --restore)")
 
     dex = Dex()
-    summary = [f"seed: {args.seed}"]
+    write_config(args.name, 1 if args.girl else 0)
+    summary = [f"seed: {args.seed}", f"player: {args.name}"]
 
     starter_map = {}
     if not args.no_starters:

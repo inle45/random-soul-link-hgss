@@ -37,7 +37,12 @@
   .dead { color:var(--dead); text-decoration:line-through; }
   .pdead td { color:var(--dead); }
   /* EmulatorJS touch gamepad: a bit smaller and see-through so the DS touch screen stays usable */
-  #game .ejs_virtualGamepad_parent { transform:scale(.85); transform-origin:bottom center; opacity:.75; }
+  /* Portrait: the DS screens use the top of the page, the touch controls the bottom */
+  @media (orientation: portrait) {
+    body.touch #game canvas { height: calc(100% - 240px) !important; }
+  }
+  #game .ejs_virtualGamepad_parent { opacity:.85; }
+  #ff.on { background:var(--acc); color:#1b1b1b; }
 </style>
 </head>
 <body>
@@ -68,6 +73,7 @@
     <div class="dot" id="dot"></div>
     <div class="txt" id="bar-text">Connexion…</div>
     <div class="cap" id="bar-cap"></div>
+    <button class="ghost" id="ff" title="Avance rapide">⏩</button>
     <button class="ghost" id="open-panel">Équipes</button>
   </div>
   <div id="game"></div>

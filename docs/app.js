@@ -516,8 +516,22 @@ function startEmulator(blob, player) {
     soul.module = emu.gameManager.Module;
     if (emu.hasTouchScreen || "ontouchstart" in window) {
       emu.touch = true;
+      document.body.classList.add("touch");
       if (emu.toggleVirtualGamepad) emu.toggleVirtualGamepad(true);
+      // our own toggle replaces EmulatorJS' hold-to-use Fast/Slow buttons
+      for (const el of document.querySelectorAll("#game .ejs_virtualGamepad_parent *")) {
+        if (/^(Fast|Slow)$/.test(el.textContent.trim()) && el.children.length === 0) el.style.display = "none";
+      }
+      window.dispatchEvent(new Event("resize"));
     }
+    let ff = false;
+    const gm = emu.gameManager;
+    try { gm.setFastForwardRatio(3); } catch (e) { /* older core */ }
+    $("ff").onclick = () => {
+      ff = !ff;
+      gm.toggleFastForward(ff ? 1 : 0);
+      $("ff").classList.toggle("on", ff);
+    };
     setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, 100);
   };
   const s = document.createElement("script");
