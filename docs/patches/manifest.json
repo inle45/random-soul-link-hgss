@@ -1,5 +1,5 @@
 {
- "version": "1796081505",
+ "version": "1796081593",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -273,6 +273,28 @@
      "Magnemite",
      "Igglybuff",
      "Oddish"
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "pack": "pool/run13-inle.slpk",
+   "packs": {
+    "Inle": "pool/run13-inle.slpk",
+    "Louis": "pool/run13-louis.slpk"
+   },
+   "seed": "soullink-pool-13",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Happiny",
+     "Pichu",
+     "Wurmple"
+    ],
+    "Louis": [
+     "Mareep",
+     "Azurill",
+     "Nidoran♀"
     ]
    }
   }
