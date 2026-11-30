@@ -1,5 +1,5 @@
 {
- "version": "1796070189",
+ "version": "1796070237",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -21,6 +21,18 @@
     "Aron",
     "Weedle",
     "Elekid"
+   ]
+  },
+  {
+   "id": 2,
+   "patch": "pool/run2.bps",
+   "seed": "soullink-pool-2",
+   "runBin": 126651392,
+   "label": "",
+   "starters": [
+    "Togepi",
+    "Weedle",
+    "Cyndaquil"
    ]
   }
  ],
