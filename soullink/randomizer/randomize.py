@@ -13,8 +13,10 @@ What gets randomized:
   * every trainer's Pokémon (similar strength), their custom moves are
     removed so the game picks level-up moves for the new species.
 
-Not randomized: static/gift Pokémon, in-game trades, items, Safari Zone,
-Bug-Catching Contest.
+  * "gacha": static encounters, gift Pokémon / Eggs and in-game trades
+    (the NPCs accept any Pokémon), see gacha.py.
+
+Not randomized: fossils, Safari Zone, Bug-Catching Contest.
 
 The original files are saved to soullink/randomizer/.vanilla/ the first time
 and every run starts again from them, so re-running with another seed is safe.
@@ -33,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from movesets import MoveData, MovesetBuilder  # noqa: E402
+import gacha  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -52,7 +55,7 @@ SPECIES_NAMES = "files/msgdata/msg/msg_0237.json"
 CONFIG_H = "include/soullink_config.h"
 HIDDEN_ITEMS = "src/data/fieldmap/hidden_items.h"
 
-MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, CONFIG_H, HIDDEN_ITEMS] + STARTER_SRC
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, CONFIG_H, HIDDEN_ITEMS] + STARTER_SRC + gacha.MANAGED_FILES
 
 # Hidden items: rare balls and useful stuff (no revives: dead is dead).
 HIDDEN_ITEM_POOL = [
@@ -566,6 +569,9 @@ def main():
     ap.add_argument("--no-movesets", action="store_true", help="keep default level-up moves for trainers")
     ap.add_argument("--no-full-teams", action="store_true", help="keep the original team size of bosses")
     ap.add_argument("--no-easter-eggs", action="store_true", help="keep the original trainer names")
+    ap.add_argument("--no-statics", action="store_true", help="keep vanilla static encounters")
+    ap.add_argument("--no-gifts", action="store_true", help="keep vanilla gift Pokémon and Eggs")
+    ap.add_argument("--no-trades", action="store_true", help="keep vanilla in-game trades")
     ap.add_argument("--name", default="Ethan", help="player name (the intro is skipped)")
     ap.add_argument("--girl", action="store_true", help="play as Lyra instead of Ethan")
     args = ap.parse_args()
@@ -619,6 +625,12 @@ def main():
         apply_movesets(dex, data)
         save_json(TRAINERS, data)
         summary.append("trainer movesets: smart (bosses: TMs, setup move, berries, high IVs)")
+
+    if not (args.no_statics and args.no_gifts and args.no_trades):
+        g = gacha.Gacha(dex, random.Random(f"{args.seed}/gacha"), LEGENDARY_DEX, BANNED_DEX)
+        details = gacha.randomize_gacha(GAME, dex, g, not args.no_statics, not args.no_gifts, not args.no_trades)
+        summary.append("gacha: statics/gifts/trades randomized, trades accept any Pokémon")
+        summary.extend("  " + d for d in details)
 
     (GAME / "soullink_seed.txt").write_text("\n".join(summary) + "\n")
     print("\n".join(summary))

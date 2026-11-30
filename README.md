@@ -13,6 +13,11 @@ Un **Soul Link Nuzlocke randomisé à deux**, construit sur la décompilation
   meurt aussi, dans son équipe comme dans son PC.
 - **Randomizer intégré** : Pokémon sauvages, starters et dresseurs, choisis
   avec une graine.
+- **Mode gacha** : les Pokémon fixes (légendaires, Ronflex, Simularbre,
+  Léviator rouge…), les Pokémon donnés (Évoli, starters de Kanto et Hoenn,
+  lots du Casino, œufs dont celui de M. Pokémon) et les échanges in-game sont
+  tirés au sort (4 % de chance de légendaire). Les PNJ d'échange acceptent
+  **n'importe quel Pokémon** (pas d'œuf) et leurs dialogues sont réécrits.
 - **Tableau de bord web** : les deux équipes, les paires par route et le cimetière.
 
 ```
@@ -122,6 +127,7 @@ Options du randomizer (`--help` pour la liste) :
 | `--no-wild` / `--no-trainers` / `--no-starters` | garder la version d'origine pour cette partie |
 | `--wild-fully-random` | Pokémon sauvages totalement aléatoires (par défaut : force comparable à l'original) |
 | `--legendaries` | autoriser les légendaires |
+| `--no-statics` / `--no-gifts` / `--no-trades` | garder les Pokémon fixes / donnés / échanges d'origine |
 | `--restore` | remettre les données d'origine |
 
 Le résumé (graine, starters) est écrit dans `pokeheartgold/soullink_seed.txt`.
@@ -211,8 +217,9 @@ Une centaine de dernières évolutions trop faibles ont des stats remontées (Pa
 ## Limites connues
 
 - L'expérience gagnée à la Pension n'est pas plafonnée.
-- Les Pokémon fixes et les dons (légendaires, Évoli…), les échanges, les objets,
-  le Parc Safari et le Concours de Capture ne sont pas randomisés.
+- Les fossiles, le Parc Safari et le Concours de Capture ne sont pas randomisés.
+- Avec le gacha, le sprite d'un Pokémon fixe sur la carte reste celui d'origine
+  (ex. un Ronflex qui dort sur la route) : c'est le combat qui révèle le tirage.
 - Charger une sauvegarde d'état (savestate) ne ressuscite pas un Pokémon chez le
   partenaire.
 
