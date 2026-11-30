@@ -1683,15 +1683,19 @@ function nextRun() {
     if (g && g.run === RUN.id && g.mapsec != null && g.count) ghosts[p] = g;
   });
   if (Object.keys(ghosts).length) event.ghosts = ghosts;
-  // pool entries after the last used one, of the right kind (legendaries or not), wrapping around
-  const pool = manifest.pool.slice().sort((a, b) => a.id - b.id);
+  // a pool run never played yet (remembered on this device), else any other than the current one
+  const pool = manifest.pool;
   const wantLegend = event.ids.includes("legend");
-  const fits = (e) => (!!e.label) === wantLegend;
-  const order = pool.filter((e) => e.id > used).concat(pool.filter((e) => e.id <= used));
-  const picks = order.filter(fits);
-  const take = picks.length ? picks : order;
+  const current = Object.values(RUN.roms || {});
+  const played = new Set(store.get("playedPool", []).concat(current));
+  const kind = (list) => list.filter((e) => (!!e.label) === wantLegend);
+  const fresh = pool.filter((e) => !played.has(e.id));
+  const others = pool.filter((e) => !current.includes(e.id));
+  const cands = kind(fresh).length ? kind(fresh) : fresh.length ? fresh : kind(others).length ? kind(others) : others.length ? others : pool;
+  const pick = cands[Math.floor(Math.random() * cands.length)];
+  store.set("playedPool", [...played, pick.id]);
   const roms = {};
-  manifest.players.forEach((p) => { roms[p] = take[0].id; }); // one run, one pack per player
+  manifest.players.forEach((p) => { roms[p] = pick.id; }); // one run, one pack per player
   return { id: RUN.id + 1, shiny: event.ids.includes("shiny"), same, roms, event };
 }
 
