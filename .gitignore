@@ -1,0 +1,10 @@
+# Randomizer: backup of the original data + seed summary
+soullink/randomizer/.vanilla/
+pokeheartgold/soullink_seed.txt
+
+# ROMs and saves
+*.nds
+*.sav
+*.dsv
+*.State
+__pycache__/

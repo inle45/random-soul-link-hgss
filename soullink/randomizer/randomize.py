@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Randomizer for the Random Soul Link HeartGold build.
+
+It edits the decompilation's data files (JSON / C) *before* the ROM is built,
+so it never conflicts with the Soul Link code changes (unlike external ROM
+randomizers, which patch the ARM9 at hard-coded offsets).
+
+What gets randomized:
+  * wild Pokémon: grass (morning/day/night), surf, fishing, rock smash,
+    swarms, radio (Hoenn/Sinnoh sounds), headbutt trees. Each area gets its
+    own species mapping, so an area keeps the same variety as the original.
+  * the three starters (+ the rival's team stays consistent with them)
+  * every trainer's Pokémon (similar strength), their custom moves are
+    removed so the game picks level-up moves for the new species.
+
+Not randomized: static/gift Pokémon, in-game trades, items, Safari Zone,
+Bug-Catching Contest.
+
+The original files are saved to soullink/randomizer/.vanilla/ the first time
+and every run starts again from them, so re-running with another seed is safe.
+
+usage (from the repository root or anywhere):
+    python3 soullink/randomizer/randomize.py --seed louis-et-moi
+    python3 soullink/randomizer/randomize.py --restore
+"""
+import argparse
+import json
+import random
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+GAME = REPO / "pokeheartgold"
+VANILLA = HERE / ".vanilla"
+
+ENCOUNTERS = "files/fielddata/encountdata/gs_enc_data.json"
+HEADBUTT = "files/arc/headbutt.json"
+TRAINERS = "files/poketool/trainer/trainers.json"
+PERSONAL = "files/poketool/personal/personal.json"
+EVOS = "files/poketool/personal/evo.json"
+STARTER_SRC = ["src/choose_starter.c", "src/choose_starter_app.c"]
+STARTER_TEXT = "files/msgdata/msg/msg_0190.json"
+SPECIES_H = "include/constants/species.h"
+SPECIES_NAMES = "files/msgdata/msg/msg_0237.json"
+
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT] + STARTER_SRC
+
+VANILLA_STARTERS = ["SPECIES_CHIKORITA", "SPECIES_CYNDAQUIL", "SPECIES_TOTODILE"]
+VANILLA_STARTER_TYPES = ["Grass", "Fire", "Water"]
+
+LEGENDARY_DEX = {
+    144, 145, 146, 150, 151,
+    243, 244, 245, 249, 250, 251,
+    377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
+    480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493,
+}
+# Pokémon that make the run silly or break things.
+BANNED_DEX = {
+    132,  # Ditto (only Transform)
+    201,  # Unown (only Hidden Power, 28 forms)
+    235,  # Smeargle (only Sketch at low levels)
+    292,  # Shedinja (1 HP)
+}
+
+
+# ---------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------
+
+def backup_and_restore():
+    """Make sure .vanilla/ holds the originals and the game dir is reset."""
+    for rel in MANAGED:
+        src = GAME / rel
+        bak = VANILLA / rel
+        if not bak.exists():
+            bak.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, bak)
+        shutil.copy2(bak, src)
+
+
+def load_json(rel):
+    with open(GAME / rel, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_json(rel, data):
+    with open(GAME / rel, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+# ---------------------------------------------------------------------------
+# Species data
+# ---------------------------------------------------------------------------
+
+class Dex:
+    def __init__(self):
+        self.const_to_num = {}
+        self.num_to_const = {}
+        for m in re.finditer(r"#define (SPECIES_\w+)\s+(\d+)\b", (GAME / SPECIES_H).read_text()):
+            name, num = m.group(1), int(m.group(2))
+            if 1 <= num <= 493 and name not in ("MAX_SPECIES",):
+                self.const_to_num.setdefault(name, num)
+                self.num_to_const.setdefault(num, name)
+
+        stats = load_json(PERSONAL)["baseStats"]
+        self.bst = {}
+        self.types = {}
+        for num in range(1, 494):
+            s = stats[num]
+            self.bst[num] = s["hp"] + s["atk"] + s["def"] + s["speed"] + s["spatk"] + s["spdef"]
+            self.types[num] = [t.replace("TYPE_", "").capitalize() for t in s["types"]]
+
+        names = load_json(SPECIES_NAMES)["messages"]
+        self.names = {num: names[num]["en_US"] for num in range(1, 494)}
+
+        self.evos = {}   # num -> [target nums]
+        self.prevo = {}  # num -> num
+        for entry in load_json(EVOS)["evoTable"]:
+            base = self.const_to_num.get(entry["baseSpecies"])
+            if base is None:
+                continue
+            for evo in entry.get("evos", []):
+                target = self.const_to_num.get(evo.get("target"))
+                if target is None or target == base:
+                    continue
+                self.evos.setdefault(base, [])
+                if target not in self.evos[base]:
+                    self.evos[base].append(target)
+                self.prevo.setdefault(target, base)
+
+    def num(self, const):
+        return self.const_to_num.get(const)
+
+    def const(self, num):
+        return self.num_to_const[num]
+
+
+class Picker:
+    def __init__(self, dex, rng, allow_legendaries):
+        self.dex = dex
+        self.rng = rng
+        self.pool = [n for n in range(1, 494)
+                     if n not in BANNED_DEX and (allow_legendaries or n not in LEGENDARY_DEX)]
+
+    def similar(self, orig_num, tolerance, exclude=()):
+        """Random species whose base stat total is close to orig_num's."""
+        target = self.dex.bst[orig_num]
+        tol = tolerance
+        while True:
+            cands = [n for n in self.pool
+                     if abs(self.dex.bst[n] - target) <= target * tol and n not in exclude]
+            if len(cands) >= 5 or tol > 2:
+                break
+            tol += 0.05
+        if not cands:
+            cands = [n for n in self.pool if n not in exclude] or self.pool
+        return self.rng.choice(cands)
+
+    def any(self, exclude=()):
+        cands = [n for n in self.pool if n not in exclude]
+        return self.rng.choice(cands)
+
+
+# ---------------------------------------------------------------------------
+# Randomization passes
+# ---------------------------------------------------------------------------
+
+def remap_species_strings(obj, mapping_fn):
+    """Replace every "SPECIES_*" string in a JSON tree."""
+    if isinstance(obj, dict):
+        return {k: remap_species_strings(v, mapping_fn) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [remap_species_strings(v, mapping_fn) for v in obj]
+    if isinstance(obj, str) and obj.startswith("SPECIES_") and obj != "SPECIES_NONE":
+        return mapping_fn(obj)
+    return obj
+
+
+def area_mapper(dex, picker, args):
+    """One mapping per area: each original species -> one new species."""
+    mapping = {}
+    used = set()
+
+    def fn(const):
+        num = dex.num(const)
+        if num is None:
+            return const
+        if num not in mapping:
+            if args.wild_similar:
+                new = picker.similar(num, 0.20, exclude=used)
+            else:
+                new = picker.any(exclude=used)
+            mapping[num] = new
+            used.add(new)
+        return dex.const(mapping[num])
+    return fn
+
+
+def randomize_wild(dex, picker, args):
+    data = load_json(ENCOUNTERS)
+    data["encounters"] = [
+        {**{k: remap_species_strings(v, area_mapper(dex, picker, args)) for k, v in area.items() if k != "map"},
+         "map": area["map"]}
+        for area in data["encounters"]
+    ]
+    # keep the original key order (map first)
+    data["encounters"] = [{"map": a["map"], **{k: v for k, v in a.items() if k != "map"}} for a in data["encounters"]]
+    save_json(ENCOUNTERS, data)
+
+    head = load_json(HEADBUTT)
+    head["tables"] = [remap_species_strings(t, area_mapper(dex, picker, args)) for t in head["tables"]]
+    save_json(HEADBUTT, head)
+
+
+def pick_starters(dex, picker, rng):
+    """Three unevolved Pokémon that evolve, ideally 3-stage, with different types."""
+    def stages(n):
+        depth = 1
+        while n in dex.evos:
+            n = dex.evos[n][0]
+            depth += 1
+        return depth
+
+    base = [n for n in picker.pool if n not in dex.prevo and n in dex.evos]
+    three = [n for n in base if stages(n) >= 3]
+    cands = three if len(three) >= 3 else base
+    for _ in range(200):
+        chosen = rng.sample(cands, 3)
+        if len({dex.types[n][0] for n in chosen}) == 3:
+            return chosen
+    return rng.sample(cands, 3)
+
+
+def starter_line_mapping(dex, new_starters):
+    """Vanilla starter lines -> new starter lines, stage by stage."""
+    mapping = {}
+    for old_const, new in zip(VANILLA_STARTERS, new_starters):
+        old = dex.num(old_const)
+        old_line, new_line = [old], [new]
+        while old_line[-1] in dex.evos:
+            old_line.append(dex.evos[old_line[-1]][0])
+        while new_line[-1] in dex.evos:
+            new_line.append(dex.evos[new_line[-1]][0])
+        for i, o in enumerate(old_line):
+            mapping[o] = new_line[min(i, len(new_line) - 1)]
+    return mapping
+
+
+def randomize_starters(dex, picker, rng):
+    starters = pick_starters(dex, picker, rng)
+    consts = [dex.const(n) for n in starters]
+
+    for rel in STARTER_SRC:
+        path = GAME / rel
+        text = path.read_text()
+        for old, new in zip(VANILLA_STARTERS, consts):
+            text = text.replace(old + ",", new + ",")
+        path.write_text(text)
+
+    # "So, you like CHIKORITA,\n the Grass-type Pokémon?" etc.
+    msgs = load_json(STARTER_TEXT)
+    for msg in msgs["messages"]:
+        lines = msg.get("en_US")
+        if not isinstance(lines, list):
+            continue
+        for old_const, old_type, new in zip(VANILLA_STARTERS, VANILLA_STARTER_TYPES, starters):
+            old_name = old_const.replace("SPECIES_", "")
+            if any(old_name in line for line in lines):
+                lines = [line.replace(old_name, dex.names[new])
+                             .replace(f"the {old_type}-type", f"the {dex.types[new][0]}-type")
+                         for line in lines]
+                break
+        msg["en_US"] = lines
+    save_json(STARTER_TEXT, msgs)
+    return starters
+
+
+def randomize_trainers(dex, picker, starter_map):
+    data = load_json(TRAINERS)
+    for trainer in data["trainers"]:
+        for mon in trainer["party"]:
+            num = dex.num(mon["species"])
+            if num is None:
+                continue
+            if num in starter_map:
+                new = starter_map[num]
+            else:
+                new = picker.similar(num, 0.10)
+            mon["species"] = dex.const(new)
+            mon.pop("form", None)
+            mon.pop("moves", None)
+        trainer["type"] = {
+            "TRTYPE_MON_MOVES": "TRTYPE_MON",
+            "TRTYPE_MON_ITEM_MOVES": "TRTYPE_MON_ITEM",
+        }.get(trainer["type"], trainer["type"])
+    save_json(TRAINERS, data)
+
+
+# ---------------------------------------------------------------------------
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seed", help="any text; the same seed always gives the same game")
+    ap.add_argument("--restore", action="store_true", help="put the original (non-random) data back")
+    ap.add_argument("--no-wild", action="store_true", help="keep vanilla wild Pokémon")
+    ap.add_argument("--no-trainers", action="store_true", help="keep vanilla trainer teams")
+    ap.add_argument("--no-starters", action="store_true", help="keep Chikorita/Cyndaquil/Totodile")
+    ap.add_argument("--wild-fully-random", dest="wild_similar", action="store_false",
+                    help="wild Pokémon ignore strength (default: similar base stat total)")
+    ap.add_argument("--legendaries", action="store_true", help="allow legendaries in the pools")
+    args = ap.parse_args()
+
+    if not (GAME / SPECIES_H).exists():
+        sys.exit(f"pokeheartgold not found at {GAME}")
+
+    backup_and_restore()
+    if args.restore:
+        (GAME / "soullink_seed.txt").unlink(missing_ok=True)
+        print("Original data restored.")
+        return
+    if not args.seed:
+        ap.error("--seed is required (or --restore)")
+
+    dex = Dex()
+    summary = [f"seed: {args.seed}"]
+
+    starter_map = {}
+    if not args.no_starters:
+        rng = random.Random(f"{args.seed}/starters")
+        starters = randomize_starters(dex, Picker(dex, rng, args.legendaries), rng)
+        starter_map = starter_line_mapping(dex, starters)
+        summary.append("starters: " + ", ".join(dex.names[n] for n in starters))
+    if not args.no_wild:
+        rng = random.Random(f"{args.seed}/wild")
+        randomize_wild(dex, Picker(dex, rng, args.legendaries), args)
+        summary.append("wild: randomized" + (" (similar strength)" if args.wild_similar else ""))
+    if not args.no_trainers:
+        rng = random.Random(f"{args.seed}/trainers")
+        randomize_trainers(dex, Picker(dex, rng, args.legendaries), starter_map)
+        summary.append("trainers: randomized (similar strength)")
+
+    (GAME / "soullink_seed.txt").write_text("\n".join(summary) + "\n")
+    print("\n".join(summary))
+    print("Now build the ROM: cd pokeheartgold && make")
+
+
+if __name__ == "__main__":
+    main()
