@@ -1,5 +1,5 @@
 {
- "version": "1796080870",
+ "version": "1796080962",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -119,6 +119,28 @@
      "Bellsprout",
      "Machop",
      "Happiny"
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "pack": "pool/run6-inle.slpk",
+   "packs": {
+    "Inle": "pool/run6-inle.slpk",
+    "Louis": "pool/run6-louis.slpk"
+   },
+   "seed": "soullink-pool-6",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Caterpie",
+     "Larvitar",
+     "Elekid"
+    ],
+    "Louis": [
+     "Mudkip",
+     "Caterpie",
+     "Ralts"
     ]
    }
   }
