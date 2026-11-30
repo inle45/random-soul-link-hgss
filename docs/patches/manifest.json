@@ -1,5 +1,5 @@
 {
- "version": "1796070527",
+ "version": "1796070622",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -105,6 +105,30 @@
     "Geodude",
     "Porygon",
     "Seedot"
+   ]
+  },
+  {
+   "id": 9,
+   "patch": "pool/run9.bps",
+   "seed": "soullink-pool-9",
+   "runBin": 126651392,
+   "label": "",
+   "starters": [
+    "Pichu",
+    "Torchic",
+    "Treecko"
+   ]
+  },
+  {
+   "id": 10,
+   "patch": "pool/run10.bps",
+   "seed": "soullink-pool-10",
+   "runBin": 126650880,
+   "label": "",
+   "starters": [
+    "Swinub",
+    "Happiny",
+    "Cyndaquil"
    ]
   }
  ],
