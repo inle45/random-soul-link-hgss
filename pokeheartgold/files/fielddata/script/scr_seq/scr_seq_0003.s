@@ -1793,6 +1793,7 @@ scr_seq_0003_064:
 @ Soul Link: PC boxes from anywhere (button on the web page)
 scr_seq_0003_072:
 	LockAll
+	TouchscreenMenuHide
 	PlaySE SEQ_SE_DP_PC_LOGIN
 	BufferPlayersName 0
 	NPCMsg msg_0040_00035
@@ -1804,6 +1805,7 @@ scr_seq_0003_072:
 	Case 2, _SLPC2
 	Case 3, _SLPC3
 	CloseMsg
+	TouchscreenMenuShow
 	ReleaseAll
 	End
 
@@ -1815,6 +1817,7 @@ _SLPC0:
 	RestoreOverworld
 	FadeScreen 6, 1, 1, RGB_BLACK
 	WaitFade
+	TouchscreenMenuShow
 	ReleaseAll
 	End
 
@@ -1826,6 +1829,7 @@ _SLPC1:
 	RestoreOverworld
 	FadeScreen 6, 1, 1, RGB_BLACK
 	WaitFade
+	TouchscreenMenuShow
 	ReleaseAll
 	End
 
@@ -1837,6 +1841,7 @@ _SLPC2:
 	RestoreOverworld
 	FadeScreen 6, 1, 1, RGB_BLACK
 	WaitFade
+	TouchscreenMenuShow
 	ReleaseAll
 	End
 
@@ -1848,12 +1853,14 @@ _SLPC3:
 	RestoreOverworld
 	FadeScreen 6, 1, 1, RGB_BLACK
 	WaitFade
+	TouchscreenMenuShow
 	ReleaseAll
 	End
 
 @ Soul Link: free move relearner from anywhere (button on the web page)
 scr_seq_0003_073:
 	LockAll
+	TouchscreenMenuHide
 	FadeScreen 6, 1, 0, RGB_BLACK
 	WaitFade
 	PartySelectUI
@@ -1877,5 +1884,6 @@ scr_seq_0003_073:
 	FadeScreen 6, 1, 1, RGB_BLACK
 	WaitFade
 _SLRelearnEnd:
+	TouchscreenMenuShow
 	ReleaseAll
 	End
