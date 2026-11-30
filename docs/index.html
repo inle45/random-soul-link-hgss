@@ -78,6 +78,7 @@
 </style>
 </head>
 <body>
+<style>body.lite *, body.lite *::before { animation:none !important; transition:none !important; } body.lite .sprite { display:none; }</style>
 
 <div id="s-who" class="screen hidden">
   <h1>Random Soul Link</h1>
@@ -165,6 +166,7 @@
   <label class="opt">Roue des événements à chaque nouvelle run <input type="checkbox" id="set-wheel"></label>
   <details><summary class="small">Fréquence de chaque événement</summary><div id="wheel-list"></div></details>
   <label class="opt">Mêmes Pokémon sauvages et starters pour les deux (les dresseurs sont toujours les mêmes) <input type="checkbox" id="set-same"></label>
+  <label class="opt"><b>🐢 Mode appareil lent</b> (téléphone/PC peu puissant : tout est allégé, moins d’effets) <input type="checkbox" id="set-lite"></label>
   <label class="opt">Autoriser la vue spectateur (stream de mon écran, consomme des ressources) <input type="checkbox" id="set-stream"></label>
   <label class="opt">Fluidité (saut d’images) <select id="set-fs">
     <option value="0">Normal</option><option value="1">Rapide (téléphone lent)</option><option value="2">Très rapide</option></select></label>
@@ -179,6 +181,6 @@
 </div>
 
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=1796080678"></script>
+<script src="app.js?v=1796080844"></script>
 </body>
 </html>

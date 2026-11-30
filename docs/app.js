@@ -30,8 +30,10 @@ const store = {
   },
 };
 // device settings
-const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameWild: false },
+const settings = Object.assign({ expPercent: 100, zoneRule: true, lowHpSound: true, frameskip: "0", sameWild: false, lite: false },
   (() => { try { return JSON.parse(localStorage.getItem("sl_settings") || "{}"); } catch (e) { return {}; } })());
+// Slow device mode: everything that is not needed to play is turned off.
+const LITE = () => settings.lite === true;
 function saveSettings() { try { localStorage.setItem("sl_settings", JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 
 // per-player run state (lets two players share one browser for testing)
@@ -506,7 +508,7 @@ class SoulLink {
     const fx = runEffects();
     w8(O.expPercent, fx.expPercent || settings.expPercent);
     w8(O.options, (settings.zoneRule ? 0 : OPT_NO_ZONE_RULE) | (fx.shiny ? OPT_ALWAYS_SHINY : 0)
-      | (fx.starterClause ? 4 : 0) | (fx.hardCatch ? 8 : 0));
+      | (fx.starterClause ? 4 : 0) | (fx.hardCatch ? 8 : 0) | (LITE() ? 16 : 0));
     w8(0x15e, fx.capDelta & 0xff);
     w8(0x15f, fx.trainerPct);
     if (r8(0x15b) === 1) {
@@ -657,7 +659,7 @@ class SoulLink {
     this.ghostStep(dv, b, now, state, inBattle);
     this.streamer.tick();
     this.watchSurvivor(party, inBattle);
-    if (now - (this.lastSlow || 0) > 2000) {
+    if (now - (this.lastSlow || 0) > (LITE() ? 10000 : 2000)) {
       this.lastSlow = now;
       this.resolveBets();
       for (const a of ACHIEVEMENTS) if (a.check && !meta.data.ach[a.id]) { try { if (a.check(this)) unlock(a.id); } catch (e) { /* data not ready */ } }
@@ -1233,7 +1235,7 @@ function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (
 
 // small synth (no sound files)
 function playNotes(notes, type = "triangle", vol = 0.08) {
-  if (settings.lowHpSound === false) return;
+  if (settings.lowHpSound === false || LITE()) return;
   try {
     const ctx = lowHpAlarm.ctx || (lowHpAlarm.ctx = new (window.AudioContext || window.webkitAudioContext)());
     let t = ctx.currentTime;
@@ -1278,6 +1280,7 @@ function deathScreen(mon, linked, partnerName) {
 
 // Wheel shown once per run on each device.
 function showWheel(ev, onDone) {
+  if (LITE()) { toast("Run " + RUN.id + " : " + eventText(ev)); if (onDone) onDone(); return; }
   const ids = (ev && ev.ids) || ["normal"];
   const final = ids.includes("chaos") ? eventById("chaos") : eventById(ids[0]);
   const el = overlay(`<div class="mute">Run ${RUN.id} — la roue tourne…</div>
@@ -1450,7 +1453,7 @@ class Streamer {
   send(m) { this.soul.net.send({ from: this.soul.me, ...m }); }
 
   async onMessage(m) {
-    if (m.to !== this.soul.me || settings.stream === false) return;
+    if (m.to !== this.soul.me || settings.stream === false || LITE()) return;
     if (m.t === "watch") await this.offer(m.from);
     else if (m.t === "rtc-answer" && this.peers[m.from]) await this.peers[m.from].setRemoteDescription(m.sdp).catch(() => {});
     else if (m.t === "rtc-ice" && this.peers[m.from]) await this.peers[m.from].addIceCandidate(m.c).catch(() => {});
@@ -1484,7 +1487,7 @@ class Streamer {
 
   // fallback: a small JPEG per second to spectators without video
   tick() {
-    if (settings.stream === false) return;
+    if (settings.stream === false || LITE()) return;
     const now = Date.now();
     const ids = Object.keys(this.snapUntil).filter((id) => this.snapUntil[id] > now);
     if (!ids.length || now - (this.lastSnap || 0) < 1000) return;
@@ -1776,7 +1779,11 @@ function startEmulator(blob, player) {
   window.EJS_DEBUG_XX = true;
   window.EJS_color = "#f2c14e";
   window.EJS_defaultOptions = { "save-save-interval": "30", "desmume_pointer_type": "touch",
-                                "desmume_frameskip": settings.frameskip };
+                                "desmume_frameskip": LITE() ? String(Math.max(2, Number(settings.frameskip) || 0)) : settings.frameskip };
+  if (LITE()) Object.assign(window.EJS_defaultOptions, {
+    "desmume_advanced_timing": "disabled", "desmume_gfx_edgemark": "disabled", "desmume_gfx_linehack": "disabled",
+    "desmume_internal_resolution": "256x192", "shader": "disabled", "save-save-interval": "60",
+  });
   window.EJS_onGameStart = () => {
     const emu = window.EJS_emulator;
     soul.module = emu.gameManager.Module;
@@ -1798,7 +1805,7 @@ function startEmulator(blob, player) {
       gm.toggleFastForward(ff ? 1 : 0);
       $("ff").classList.toggle("on", ff);
     };
-    setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, 250);
+    setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, LITE() ? 1000 : 250);
     if (window.cloud) window.cloud.onGameStart(gm).catch((e) => console.error(e));
   };
   const s = document.createElement("script");
@@ -2015,6 +2022,7 @@ function renderLiveMap(players, graves) {
   return svg + `</svg><div class="mute small">🟩 zone avec une paire vivante · 🟥 route où un Pokémon est mort · survole une case pour son nom</div>`;
 }
 
+if (LITE()) document.body.classList.add("lite");
 if (document.body.dataset.page === "spectate") {
   spectate();
 } else {
@@ -2045,6 +2053,12 @@ if (document.body.dataset.page === "spectate") {
   $("set-sound").checked = settings.lowHpSound;
   $("set-fs").value = settings.frameskip;
   $("set-same").checked = settings.sameWild === true;
+  $("set-lite").checked = LITE();
+  $("set-lite").onchange = () => {
+    settings.lite = $("set-lite").checked;
+    saveSettings();
+    if (confirm("Mode appareil lent " + (settings.lite ? "activé" : "désactivé") + ". Sauvegarde dans le jeu, puis OK pour recharger.")) location.reload();
+  };
   $("set-stream").checked = settings.stream !== false;
   $("set-stream").onchange = () => { settings.stream = $("set-stream").checked; saveSettings(); toast(settings.stream ? "Stream activé" : "Stream coupé (plus fluide)"); };
   $("set-starter").checked = settings.starterClause !== false;
