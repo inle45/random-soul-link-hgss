@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#14161c">
+<meta name="theme-color" content="#0c0b0f">
 <title>Random Soul Link</title>
 <style>
   :root { --bg:#14161c; --card:#1e222b; --fg:#e8e8ec; --mute:#9aa0ad; --ok:#5bd17a; --dead:#e05b5b; --acc:#f2c14e; }
@@ -78,54 +78,122 @@
 </style>
 </head>
 <body>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-  /* Glassmorphism */
-  :root { --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.14); --blur:blur(18px) saturate(160%); }
-  html { background:#0b0d17; } body { background:transparent; }
-  body::before { content:""; position:fixed; inset:-20%; z-index:-1; pointer-events:none;
-    background:radial-gradient(40% 35% at 20% 20%, rgba(124,92,255,.45), transparent 70%),
-               radial-gradient(35% 30% at 85% 25%, rgba(0,200,255,.30), transparent 70%),
-               radial-gradient(45% 40% at 60% 90%, rgba(255,90,160,.30), transparent 70%); }
-  .screen { background:transparent; }
-  .screen > * { position:relative; }
-  h1 { font-weight:800; letter-spacing:.3px; background:linear-gradient(90deg,#fff,#c9b8ff 60%,#8fe3ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  button { background:linear-gradient(135deg, rgba(255,214,102,.95), rgba(255,170,70,.95)); color:#1b1408;
-    box-shadow:0 6px 20px rgba(255,180,60,.25), inset 0 1px 0 rgba(255,255,255,.5); transition:transform .1s, filter .15s; }
-  button:active { transform:scale(.97); }
-  button.ghost { background:var(--glass); color:var(--fg); border:1px solid var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
-    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
-  #pin-input { background:var(--glass2) !important; color:#fff; border:1px solid var(--line) !important; backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
-  #progress { background:var(--glass); border:1px solid var(--line); height:10px; border-radius:6px; }
-  #progress > div { background:linear-gradient(90deg,#ffd666,#ff8fd0); }
-  #bar { background:rgba(15,17,30,.55); border-bottom:1px solid var(--line); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
-  #bar .dot { box-shadow:0 0 8px currentColor; }
-  .toast { background:rgba(30,32,52,.55); border:1px solid var(--line); border-left:4px solid var(--acc); border-radius:12px;
-    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); box-shadow:0 8px 24px rgba(0,0,0,.3); }
-  #panel { background:rgba(11,13,23,.72); backdrop-filter:blur(24px) saturate(160%); -webkit-backdrop-filter:blur(24px) saturate(160%); }
-  #panel h2 { color:#d9d0ff; }
+  /* ===== Soul Link identity: ink, ember (Ho-Oh) and gold; one colour per soul ===== */
+  :root {
+    --ink:#0c0b0f; --ink2:#15131a; --ink3:#1e1b25; --line:#2c2834; --line2:#3a3543;
+    --fg:#f4efe6; --mute:#9b94a3; --ember:#ff4b2b; --ember2:#ff8a3d; --gold:#f6c453;
+    --soulA:#ff5a36; --soulB:#2ad4c0; --ok:#48d597; --dead:#ff4b5c; --acc:var(--gold);
+    --display:"Unbounded", system-ui, sans-serif; --body:"Inter", system-ui, sans-serif; --mono:"JetBrains Mono", ui-monospace, monospace;
+    --cut:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  }
+  html { background:var(--ink); } body { background:transparent; font-family:var(--body); color:var(--fg); }
+  body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:
+      radial-gradient(60% 45% at 50% -10%, rgba(255,75,43,.22), transparent 70%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px),
+      var(--ink); }
+  .ic { width:1.15em; height:1.15em; vertical-align:-.2em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto; }
+  .t-ok { color:var(--ok); } .t-bad { color:var(--dead); } .t-acc { color:var(--gold); } .t-mute { color:var(--mute); }
+  h1 { font-family:var(--display); font-weight:900; letter-spacing:-.01em; text-transform:uppercase; }
+  h2 { font-family:var(--display); font-weight:700; }
+  .mute { color:var(--mute); }
+
+  /* logo */
+  .logo { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .logo-mark { width:92px; height:56px; filter:drop-shadow(0 6px 24px rgba(255,75,43,.35)); }
+  .logo-word { font-family:var(--display); font-weight:900; font-size:34px; line-height:.9; letter-spacing:-.02em; text-transform:uppercase; }
+  .logo-word span { color:var(--ember); }
+  .logo-tag { font-family:var(--mono); font-size:11px; letter-spacing:.32em; color:var(--gold); text-transform:uppercase; }
+  .logo.sm { flex-direction:row; gap:8px; } .logo.sm .logo-mark { width:34px; height:21px; filter:none; } .logo.sm .logo-word { font-size:17px; }
+
+  /* buttons */
+  button { font-family:var(--display); font-weight:700; font-size:14px; letter-spacing:.02em; text-transform:uppercase;
+    border:0; border-radius:0; clip-path:var(--cut); padding:14px 20px; background:var(--ember); color:#fff;
+    box-shadow:none; transition:transform .08s, background .15s; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  button:hover { background:#ff6440; } button:active { transform:translateY(1px) scale(.99); }
+  button.ghost { background:var(--ink3); color:var(--fg); box-shadow:inset 0 0 0 1px var(--line2); }
+  button.ghost:hover { background:#27232f; }
+  #who-buttons button { min-width:150px; padding:18px 22px; font-size:17px; }
+  #who-buttons button:nth-child(1) { background:var(--soulA); }
+  #who-buttons button:nth-child(2) { background:var(--soulB); color:#06201c; }
+  .screen { gap:18px; }
+  .screen .mute { max-width:360px; font-size:14px; }
+  #pin-input { background:var(--ink3) !important; color:var(--fg); border-radius:0 !important; clip-path:var(--cut);
+    font-family:var(--mono) !important; letter-spacing:.4em; box-shadow:inset 0 0 0 1px var(--line2); }
+  #progress { background:var(--ink3); height:6px; border-radius:0; width:min(320px,90vw); }
+  #progress > div { background:linear-gradient(90deg, var(--ember), var(--gold)); }
+  #busy-title { font-size:22px; }
+
+  /* top bar */
+  #bar { background:var(--ink); border-bottom:1px solid var(--line); font-family:var(--body); font-size:13px; gap:10px; }
+  #bar .dot { box-shadow:0 0 0 3px rgba(255,255,255,.06); }
+  #bar .cap { font-family:var(--mono); color:var(--gold); font-weight:700; font-size:12px; letter-spacing:.04em;
+    padding:3px 8px; background:rgba(246,196,83,.1); box-shadow:inset 0 0 0 1px rgba(246,196,83,.35); }
+  #bar button { padding:7px 11px; font-size:11px; clip-path:polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
+  #ff.on { background:var(--gold); color:#1b1408; }
+
+  /* toasts */
+  .toast { background:var(--ink2); border:0; border-left:3px solid var(--gold); border-radius:0; font-size:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 0 0 1px var(--line); display:flex; gap:8px; align-items:center; }
+  .toast.bad { border-left-color:var(--dead); }
+
+  /* panel */
+  #panel { background:var(--ink); padding:14px 16px 48px; }
+  #panel > .row:first-child { position:sticky; top:-14px; z-index:2; background:var(--ink); margin:-14px -16px 0; padding:12px 16px; border-bottom:1px solid var(--line); }
+  #panel h2 { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--mute); margin:26px 0 10px;
+    display:flex; align-items:center; gap:10px; }
+  #panel h2::after { content:""; flex:1; height:1px; background:var(--line); }
+  #panel h2 .mute { text-transform:none; letter-spacing:0; font-family:var(--body); }
+  #panel-teams h2 { color:var(--fg); font-size:15px; letter-spacing:.06em; }
+  #panel-teams h2:first-child { color:var(--soulA); } 
+  .actions { display:grid !important; grid-template-columns:1fr 1fr; gap:8px; }
+  .actions button { width:100%; padding:13px 10px; font-size:12px; }
+  #panel table { width:100%; border-collapse:collapse; font-size:13.5px; background:var(--ink2); box-shadow:inset 0 0 0 1px var(--line); }
+  #panel td, #panel th, #end td, #end th { border-bottom:1px solid var(--line); padding:7px 8px; }
+  #panel th, #end th { font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); font-weight:500; }
   #panel table:empty, #end table:empty { display:none; }
-  #panel table { background:var(--glass); border:1px solid var(--line); border-radius:14px; overflow:hidden; border-collapse:separate; border-spacing:0; }
-  #panel td, #panel th, #end td, #end th, .ach, label.opt { border-bottom:1px solid rgba(255,255,255,.07); }
-  .mon, .bet, .wheel { background:var(--glass); border:1px solid var(--line); border-radius:14px;
-    box-shadow:0 8px 24px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.08); }
-  .hp { background:rgba(255,255,255,.1); }
-  #catch-banner { background:rgba(224,91,91,.6); border:1px solid rgba(255,255,255,.25); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
-  #end { background:rgba(8,9,16,.7); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); }
-  #end table { background:var(--glass); border:1px solid var(--line); border-radius:14px; border-collapse:separate; border-spacing:0; overflow:hidden; }
-  .fx-dark, .fx-wheel { background:rgba(8,9,16,.6); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
-  select { background:var(--glass2); color:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 6px; }
-  select option { background:#1b1d2c; }
-  #debug { background:rgba(20,22,36,.55) !important; border:1px solid var(--line); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
-  /* slow devices: no blur (costly), plain translucent backgrounds */
-  body.lite *, body.lite::before { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
-  body.lite::before { display:none; }
-  body.lite #panel, body.lite #end { background:rgba(11,13,23,.97); }
+  .mon { background:var(--ink2); border-radius:0; clip-path:var(--cut); box-shadow:inset 3px 0 0 var(--ok), inset 0 0 0 1px var(--line);
+    padding:10px 12px; margin:8px 0; }
+  .mon .row1 b { font-family:var(--display); font-weight:700; font-size:14px; letter-spacing:.01em; }
+  .mon .row1 .mute { font-family:var(--mono); font-size:12px; }
+  .mon.dead { opacity:.6; box-shadow:inset 3px 0 0 var(--dead), inset 0 0 0 1px var(--line); }
+  .hp { height:5px; background:#2a2631; border-radius:0; margin:6px 0 4px; }
+  .small { font-size:12.5px; }
+  .bet, .wheel { background:var(--ink2); border-radius:0; clip-path:var(--cut); box-shadow:inset 0 0 0 1px var(--line); }
+  .ach { border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; }
+  label.opt { border-bottom:1px solid var(--line); font-size:14px; }
+  select { background:var(--ink3); color:var(--fg); border:0; border-radius:0; padding:6px 8px; font-family:var(--mono); font-size:13px; box-shadow:inset 0 0 0 1px var(--line2); }
+  select option { background:var(--ink2); }
+  input[type=checkbox] { accent-color:var(--ember); width:18px; height:18px; }
+  details summary { color:var(--mute); padding:8px 0; }
+
+  /* overlays */
+  #catch-banner { background:var(--dead); border-radius:0; clip-path:var(--cut); font-family:var(--display); font-size:13px; letter-spacing:.03em; }
+  #end { background:rgba(12,11,15,.97); }
+  #end h1 { font-size:34px; }
+  #end table { background:var(--ink2); box-shadow:inset 0 0 0 1px var(--line); border-collapse:collapse; }
+  .fx-dark, .fx-wheel { background:rgba(12,11,15,.94); }
+  .fx-big { font-size:84px; color:var(--fg); } .fx-big .ic { width:1em; height:1em; stroke-width:1.6; }
+  .fx-title { font-family:var(--display); font-weight:900; text-transform:uppercase; letter-spacing:.01em; }
+  .wheel { border:0; box-shadow:inset 0 0 0 2px var(--gold); }
+  .wheel-item { font-family:var(--display); }
+  #debug { background:var(--ink2) !important; border-radius:0 !important; box-shadow:inset 0 0 0 1px var(--line2); }
+  #debug button { padding:6px 8px; font-size:11px; }
+  body.lite::before { background:var(--ink); }
+  button .ic { color:inherit !important; }
+  #panel > .row:first-child { flex-wrap:nowrap; justify-content:space-between; }
+  #panel > .row:first-child button { padding:9px 12px; font-size:11px; min-width:0; }
+  #panel .row button { font-size:12px; min-width:0; padding:12px 14px; }
+  #panel .row.actions button { font-size:12px; }
 </style>
 <style>body.lite *, body.lite *::before { animation:none !important; transition:none !important; } body.lite .sprite { display:none; }</style>
 
 <div id="s-who" class="screen hidden">
-  <h1>Random Soul Link</h1>
-  <div class="mute">Pokémon HeartGold — qui es-tu ?</div>
+  <div class="logo"><svg class="logo-mark" viewBox="0 0 92 56" aria-hidden="true"><circle cx="30" cy="28" r="20" fill="none" stroke="#ff5a36" stroke-width="8"/><circle cx="62" cy="28" r="20" fill="none" stroke="#2ad4c0" stroke-width="8"/><path d="M40 10.68A20 20 0 0 1 50 28" fill="none" stroke="#ff5a36" stroke-width="8"/></svg><div class="logo-word">Soul<span>Link</span></div><div class="logo-tag">Random · HeartGold</div></div>
+  <div class="mute">Qui joue ?</div>
   <div class="row" id="who-buttons"></div>
 </div>
 
@@ -177,7 +245,7 @@
 
 <div id="panel" class="hidden">
   <div class="row" style="justify-content:space-between;align-items:center">
-    <h1 style="font-size:20px">Soul Link</h1>
+    <div class="logo sm"><svg class="logo-mark" viewBox="0 0 92 56" aria-hidden="true"><circle cx="30" cy="28" r="20" fill="none" stroke="#ff5a36" stroke-width="8"/><circle cx="62" cy="28" r="20" fill="none" stroke="#2ad4c0" stroke-width="8"/><path d="M40 10.68A20 20 0 0 1 50 28" fill="none" stroke="#ff5a36" stroke-width="8"/></svg><div class="logo-word">Soul<span>Link</span></div></div>
     <button class="ghost" id="close-panel">Retour au jeu</button>
   </div>
   <div class="row actions" style="margin-top:6px">
@@ -202,7 +270,7 @@
     <option value="50">x0,5</option><option value="100">x1</option><option value="150">x1,5</option><option value="200">x2</option></select></label>
   <label class="opt">Règle « 1 capture par zone » <input type="checkbox" id="set-zone"></label>
   <label class="opt">Alarme quand un Pokémon de l’autre est dans le rouge <input type="checkbox" id="set-sound"></label>
-  <h2 style="font-size:15px">Règles de la prochaine run</h2>
+  <h2>Règles de la prochaine run</h2>
   <label class="opt">Clause du starter (pas le même que l’autre) <input type="checkbox" id="set-starter"></label>
   <label class="opt">Soins à distance par badge <select id="set-heals">
     <option value="0">Aucun</option><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="-1">Illimités</option></select></label>
@@ -224,6 +292,7 @@
 </div>
 
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=1796085577"></script>
+<script src="ui.js"></script>
+<script src="app.js?v=1796200000"></script>
 </body>
 </html>
