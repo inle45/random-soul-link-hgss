@@ -187,6 +187,50 @@
   #debug { background:var(--ink2) !important; border-radius:0 !important; box-shadow:inset 0 0 0 1px var(--line2); }
   #debug button { padding:6px 8px; font-size:11px; }
   body.lite::before { background:var(--ink); }
+  /* ===== Maître du jeu ===== */
+  #gm { position:fixed; inset:0; z-index:62; background:var(--ink); overflow:auto; padding:0 16px 48px; }
+  .gm-head { position:sticky; top:0; z-index:2; background:var(--ink); margin:0 -16px; padding:12px 16px; padding-top:max(12px, env(safe-area-inset-top));
+    border-bottom:1px solid var(--line); justify-content:space-between !important; flex-wrap:nowrap !important; }
+  .gm-head button { padding:9px 12px; font-size:11px; }
+  .gm-head-title { display:flex; gap:10px; align-items:center; }
+  .gm-orb { width:30px; height:30px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #fff 0, var(--gold) 25%, var(--ember) 60%, #3a0d07 100%);
+    box-shadow:0 0 18px rgba(255,75,43,.6); animation:gmpulse 2.4s ease-in-out infinite; }
+  @keyframes gmpulse { 50% { box-shadow:0 0 30px rgba(246,196,83,.8); transform:scale(1.06); } }
+  #gm h2 { font-family:var(--display); font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--mute); margin:26px 0 10px;
+    display:flex; align-items:center; gap:10px; }
+  #gm h2::after { content:""; flex:1; height:1px; background:var(--line); }
+  .gm-status { margin-top:14px; background:var(--ink2); box-shadow:inset 0 0 0 1px var(--line); clip-path:var(--cut); padding:12px; display:grid; gap:8px; }
+  .gm-ai, .gm-link { display:flex; align-items:center; gap:8px; font-size:13.5px; }
+  .gm-ai i, .gm-link i { width:9px; height:9px; border-radius:50%; background:#555; display:inline-block; }
+  .gm-ai.on i, .gm-link.on i { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  .gm-ai.off i { background:var(--gold); } .gm-link.stale i { background:var(--gold); } .gm-link.off i { background:var(--dead); }
+  .gm-links { display:flex; gap:16px; flex-wrap:wrap; }
+  .gm-err { color:var(--dead); font-size:12.5px; }
+  .gm-ask { margin-top:12px; display:grid; gap:2px; }
+  .gm-ask > button { width:100%; padding:16px; font-size:14px; background:linear-gradient(90deg, var(--ember), #ff7a2b); }
+  .gm-ask > button[disabled] { opacity:.6; }
+  .gm-card { background:var(--ink2); clip-path:var(--cut); box-shadow:inset 3px 0 0 var(--gold), inset 0 0 0 1px var(--line); padding:12px 14px; margin:10px 0; }
+  .gm-card.s-applied { box-shadow:inset 3px 0 0 var(--ok), inset 0 0 0 1px var(--line); }
+  .gm-card.s-rejected, .gm-card.s-failed, .gm-card.s-undone { box-shadow:inset 3px 0 0 var(--dead), inset 0 0 0 1px var(--line); opacity:.75; }
+  .gm-card.s-approved { box-shadow:inset 3px 0 0 var(--soulB), inset 0 0 0 1px var(--line); }
+  .gm-card-top { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .gm-chip { font-family:var(--mono); font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; padding:2px 7px; background:rgba(246,196,83,.12); color:var(--gold); }
+  .gm-title { font-family:var(--display); font-weight:700; font-size:15px; margin:8px 0 4px; }
+  .gm-story { font-size:14px; color:#d9d2c6; line-height:1.45; font-style:italic; }
+  .gm-challenge { margin-top:8px; font-size:13px; color:var(--gold); }
+  .gm-who { margin-top:8px; font-size:13px; } .gm-who ul { margin:4px 0 0; padding-left:18px; color:#cfc8bd; }
+  .gm-state { font-family:var(--mono); font-size:11px; color:var(--mute); }
+  .gm-btns { justify-content:flex-start !important; margin-top:10px; }
+  .gm-btns button { padding:10px 14px; font-size:12px; min-width:0; }
+  .gm-log { width:100%; border-collapse:collapse; font-size:12.5px; background:var(--ink2); box-shadow:inset 0 0 0 1px var(--line); }
+  .gm-log td { padding:5px 8px; border-bottom:1px solid var(--line); font-family:var(--mono); font-size:11.5px; }
+  #gm-open { color:var(--gold); }
+  #gm-open.gm-ping { animation:gmping 1s ease-in-out infinite; box-shadow:inset 0 0 0 1px var(--gold); }
+  @keyframes gmping { 50% { background:rgba(246,196,83,.25); } }
+  .gm-fx { max-width:380px; display:grid; gap:10px; }
+  .gm-fx-tag { font-family:var(--mono); font-size:11px; letter-spacing:.3em; text-transform:uppercase; color:var(--gold); }
+  .gm-fx-story { font-size:16px; font-style:italic; color:#e9e2d6; }
+  .gm-fx-acts { font-size:14px; color:var(--fg); background:var(--ink2); padding:10px; box-shadow:inset 0 0 0 1px var(--line); text-align:left; }
   button .ic { color:inherit !important; }
   #panel > .row:first-child { flex-wrap:nowrap; justify-content:space-between; }
   #panel > .row:first-child button { padding:9px 12px; font-size:11px; min-width:0; }
@@ -233,6 +277,7 @@
     <div class="txt" id="bar-text">Connexion…</div>
     <div class="cap" id="bar-cap"></div>
     <button class="ghost" id="ff" title="Avance rapide">⏩</button>
+    <button class="ghost" id="gm-open" title="Maître du jeu">✨ MJ</button>
     <button class="ghost" id="open-panel">Équipes</button>
   </div>
   <div id="game"></div>
@@ -246,6 +291,14 @@
   <table id="end-stats"></table>
   <div id="end-worst" style="margin:8px 0 18px"></div>
   <div class="row"><button id="end-new-run">Nouvelle run</button><button class="ghost" id="end-close">Fermer</button></div>
+</div>
+
+<div id="gm" class="hidden">
+  <div class="row gm-head">
+    <div class="gm-head-title"><span class="gm-orb"></span><div><div class="logo-word" style="font-size:16px">Maître <span>du jeu</span></div><div class="logo-tag">IA · temps réel</div></div></div>
+    <button class="ghost" id="gm-close">Retour au jeu</button>
+  </div>
+  <div id="gm-body"></div>
 </div>
 
 <div id="panel" class="hidden">
@@ -299,6 +352,7 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="ui.js"></script>
-<script src="app.js?v=1796200000"></script>
+<script src="app.js?v=1796300000"></script>
+<script src="gm.js?v=1796300000"></script>
 </body>
 </html>
