@@ -1,5 +1,5 @@
 {
- "version": "1796085918",
+ "version": "1796086693",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,73 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "37ada3674712",
+  "version": "f9921cdaf032",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 100,
-   "pack": "pool/run100-inle.slpk",
+   "id": 110,
+   "pack": "pool/run110-inle.slpk",
    "packs": {
-    "Inle": "pool/run100-inle.slpk",
-    "Louis": "pool/run100-louis.slpk"
+    "Inle": "pool/run110-inle.slpk",
+    "Louis": "pool/run110-louis.slpk"
    },
-   "seed": "soullink-r-100",
+   "seed": "soullink-r-110",
    "label": "",
    "starters": {
     "Inle": [
-     "Golem",
-     "Togetic",
-     "Snorunt"
+     "Dusclops",
+     "Chingling",
+     "Combusken"
     ],
     "Louis": [
-     "Dugtrio",
-     "Marill",
-     "Burmy"
-    ]
-   }
-  },
-  {
-   "id": 101,
-   "pack": "pool/run101-inle.slpk",
-   "packs": {
-    "Inle": "pool/run101-inle.slpk",
-    "Louis": "pool/run101-louis.slpk"
-   },
-   "seed": "soullink-r-101",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Heracross",
-     "Rampardos",
-     "Dunsparce"
-    ],
-    "Louis": [
-     "Nidoran♂",
-     "Mamoswine",
-     "Swampert"
-    ]
-   }
-  },
-  {
-   "id": 102,
-   "pack": "pool/run102-inle.slpk",
-   "packs": {
-    "Inle": "pool/run102-inle.slpk",
-    "Louis": "pool/run102-louis.slpk"
-   },
-   "seed": "soullink-r-102",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Honchkrow",
-     "Zubat",
-     "Medicham"
-    ],
-    "Louis": [
-     "Shellder",
-     "Hippowdon",
-     "Golem"
+     "Cherubi",
+     "Gabite",
+     "Lileep"
     ]
    }
   }
