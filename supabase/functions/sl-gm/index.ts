@@ -13,7 +13,7 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import GD from "./gamedata.json" with { type: "json" };
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-sonnet-5-5";
 const REAL_PLAYERS = ["Inle", "Louis"];
 // Test accounts exist only on test runs (>= 900000): they never see or touch the real game.
 const TEST_PLAYERS = ["GMTestA", "GMTestB"];

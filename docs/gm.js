@@ -320,7 +320,7 @@ function gmRender() {
   const mode = store.get("gmMode", "ai");
   root.innerHTML = `
     <div class="gm-status">
-      <div class="gm-ai ${GM.ai ? "on" : "off"}"><i></i>${GM.ai === null ? "Connexion…" : GM.ai ? "Claude (Opus 5.5) prêt" : "Clé Claude non configurée : le moteur de règles répond"}${GM.busy ? " · réfléchit…" : ""}</div>
+      <div class="gm-ai ${GM.ai ? "on" : "off"}"><i></i>${GM.ai === null ? "Connexion…" : GM.ai ? "Claude (Sonnet 5.5) prêt" : "Clé Claude non configurée : le moteur de règles répond"}${GM.busy ? " · réfléchit…" : ""}</div>
       <div class="gm-links">${players.map(link).join("")}</div>
       ${GM.err ? `<div class="gm-err">${esc(GM.err)}</div>` : ""}
     </div>
