@@ -652,12 +652,15 @@ def boss_item(rng, dex, personal, num, level):
     return rng.choice(pool)
 
 
-def apply_movesets(dex, data, rng=None):
-    """Smart movesets for every trainer; bosses also get items, IVs and better AI."""
-    rng = rng or random.Random(0)
+def apply_movesets(dex, data, seed="0"):
+    """Smart movesets for every trainer; bosses also get items, IVs and better AI.
+    Each trainer has its own random stream: the rival (whose team follows the
+    player's starter) never shifts the items of the other trainers, so both
+    players fight exactly the same trainers."""
     personal = load_json(PERSONAL)["baseStats"]
     builder = MovesetBuilder(dex, MoveData(GAME), personal)
     for idx, trainer in enumerate(data["trainers"]):
+        rng = random.Random(f"{seed}/{idx}")
         boss = trainer["class"] in BOSS_TYPES or trainer["class"] == "TRAINERCLASS_RIVAL" or idx in EASTER_EGG_TRAINERS
         party = trainer["party"]
         for mon in party:
@@ -789,7 +792,7 @@ def main():
         summary.append("level-up moves: random (STAB, coverage, split, setup and recovery when it fits)")
     if not args.no_movesets:
         data = load_json(TRAINERS)
-        apply_movesets(dex, data, random.Random(f"{args.seed}/items"))
+        apply_movesets(dex, data, f"{args.seed}/items")
         save_json(TRAINERS, data)
         summary.append("trainer movesets: smart (bosses: TMs, setup move, berries, high IVs)")
 
