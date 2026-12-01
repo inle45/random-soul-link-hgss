@@ -1,5 +1,5 @@
 {
- "version": "1796085202",
+ "version": "1796085386",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,6 +31,50 @@
      "Anorith",
      "Stunky",
      "Barboach"
+    ]
+   }
+  },
+  {
+   "id": 71,
+   "pack": "pool/run71-inle.slpk",
+   "packs": {
+    "Inle": "pool/run71-inle.slpk",
+    "Louis": "pool/run71-louis.slpk"
+   },
+   "seed": "soullink-r-71",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Gloom",
+     "Monferno",
+     "Starmie"
+    ],
+    "Louis": [
+     "Dusknoir",
+     "Bulbasaur",
+     "Octillery"
+    ]
+   }
+  },
+  {
+   "id": 72,
+   "pack": "pool/run72-inle.slpk",
+   "packs": {
+    "Inle": "pool/run72-inle.slpk",
+    "Louis": "pool/run72-louis.slpk"
+   },
+   "seed": "soullink-r-72",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Ivysaur",
+     "Gabite",
+     "Remoraid"
+    ],
+    "Louis": [
+     "Swalot",
+     "Aron",
+     "Banette"
     ]
    }
   }
