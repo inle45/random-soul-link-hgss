@@ -636,8 +636,13 @@ static void RunDebugCommand(FieldSystem *fieldSystem, Party *party, u8 cmd) {
     SaveData *saveData = fieldSystem->saveData;
     PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
     switch (cmd) {
+    case SOULLINK_CMD_DBG_MOVE:
+        if (arg[0] < Party_GetCount(party)) {
+            MonSetMoveInSlot_ResetPpUp(Party_GetMonByIndex(party, arg[0]), arg[2], arg[1] & 3);
+        }
+        break;
     case SOULLINK_CMD_DBG_WARP:
-        sub_020538C0(fieldSystem, arg[0], -1, arg[1], arg[2], 1);
+        sub_020538C0(fieldSystem, arg[0], -1, arg[1], arg[2], arg[3] & 3);
         break;
     case SOULLINK_CMD_DBG_BADGES:
         profile->johtoBadges = arg[0];

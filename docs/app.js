@@ -2160,7 +2160,7 @@ async function setupDebug() {
   const v = (id) => Number($(id).value) || 0;
   const send = (cmd, args) => (soul ? soul.debug(cmd, args) : toast("Lance le jeu d'abord", true));
   $("dbg-t").onclick = () => $("dbg-b").classList.toggle("hidden");
-  $("dbg-wgo").onclick = () => { const w = d.warps[v("dbg-w")]; send(20, [w.map, w.x, w.z]); };
+  $("dbg-wgo").onclick = () => { const w = d.warps[v("dbg-w")]; send(20, [w.map, w.x, w.z, 1]); };
   $("dbg-bgo").onclick = () => send(21, [(1 << v("dbg-bj")) - 1, (1 << v("dbg-bk")) - 1, $("dbg-gc").checked ? 1 : 0]);
   $("dbg-lgo").onclick = () => send(22, [v("dbg-lv")]);
   $("dbg-igo").onclick = () => { const it = d.items[v("dbg-it")]; send(23, [it[1], it[2]]); };
