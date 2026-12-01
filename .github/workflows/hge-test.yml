@@ -1,0 +1,136 @@
+# TEMPORAIRE : banc d'essai HG-Engine pour un téléphone. Indépendant du site.
+# Sert site/index.html via un tunnel HTTPS Cloudflare pendant ~5 h 30.
+# L'adresse et les liens d'accès ne passent jamais en clair dans les journaux :
+# ils circulent chiffrés (RSA + AES) par la fonction Supabase temporaire.
+name: Banc d'essai HG-Engine (temporaire)
+
+on:
+  push:
+    branches: [hge-test-tmp]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hge-test-tmp
+  cancel-in-progress: true
+
+env:
+  FN: https://rdjtdxsdexgfudtrjazl.supabase.co/functions/v1/hge-test-tmp
+
+jobs:
+  serve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: test
+
+      - name: Clé de la machine (publique envoyée, privée gardée ici)
+        run: |
+          mkdir -p ~/k && chmod 700 ~/k
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out ~/k/runner.key 2>/dev/null
+          openssl pkey -in ~/k/runner.key -pubout -out ~/k/runner.pub
+
+      - name: Page + tunnel HTTPS
+        run: |
+          set +x
+          cd test/site && nohup python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/http.log 2>&1 &
+          curl -sSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 > /tmp/cf.log 2>&1 &
+          U=""
+          for i in $(seq 90); do U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -1 || true); [ -n "$U" ] && break; sleep 2; done
+          [ -n "$U" ] || { echo "Le tunnel n'a pas démarré"; exit 1; }
+          echo "$U" > /tmp/url.txt
+          ok=0
+          for i in $(seq 60); do c=$(curl -s -o /dev/null -w '%{http_code}' "$U/index.html" || true); [ "$c" = "200" ] && { ok=1; break; }; sleep 5; done
+          [ "$ok" = "1" ] || { echo "Le tunnel ne répond pas"; exit 1; }
+          echo "Tunnel en place (adresse chiffrée, non affichée)."
+          ENC=$(openssl pkeyutl -encrypt -pubin -inkey test/me.pub.pem -pkeyopt rsa_padding_mode:oaep -in /tmp/url.txt | base64 -w0)
+          python3 - "$ENC" <<'PY' > /tmp/runner.json
+          import json, sys
+          print(json.dumps({"stage": "tunnel", "url_enc": sys.argv[1], "pub": open("/home/runner/k/runner.pub").read()}))
+          PY
+          curl -s -X POST --data-binary @/tmp/runner.json "$FN?action=runner-put"; echo
+
+      - name: ROM d'origine de test en cache
+        id: vanilla
+        uses: actions/cache@v4
+        with:
+          path: /tmp/vanilla.nds
+          key: vanilla-hg-4c96cca
+
+      - name: Dépendances
+        if: steps.vanilla.outputs.cache-hit != 'true'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bison flex g++ gcc-arm-none-eabi binutils-arm-none-eabi ninja-build \
+            pkg-config xz-utils nasm libc6:i386 libpng-dev libpugixml-dev python3 wget
+
+      - name: Code source d'origine
+        if: steps.vanilla.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: 4c96cca355b0a5a8965e0107e5c0a3add022fce7
+          path: vanilla
+
+      - name: ROM d'origine de test (compilée, jamais publiée)
+        if: steps.vanilla.outputs.cache-hit != 'true'
+        run: |
+          cd vanilla/pokeheartgold && make -j"$(nproc)" > /tmp/vanilla.log 2>&1 || (tail -40 /tmp/vanilla.log; exit 1)
+          sha1sum build/heartgold.us/pokeheartgold.us.nds | grep 4fcded0e2713dc03929845de631d0932ea2b5a37
+          cp build/heartgold.us/pokeheartgold.us.nds /tmp/vanilla.nds
+
+      - name: Liens d'accès (reçus chiffrés)
+        run: |
+          set +x
+          for i in $(seq 180); do
+            curl -s -X POST "$FN?action=mailbox-get" > /tmp/mb.json || true
+            if python3 -c "import json,sys; d=json.load(open('/tmp/mb.json')); sys.exit(0 if 'k' in d else 1)" 2>/dev/null; then break; fi
+            sleep 20
+          done
+          python3 - <<'PY'
+          import json, base64, subprocess
+          d = json.load(open('/tmp/mb.json'))
+          open('/tmp/k.bin', 'wb').write(base64.b64decode(d['k']))
+          key = subprocess.run(['openssl', 'pkeyutl', '-decrypt', '-inkey', '/home/runner/k/runner.key', '-pkeyopt', 'rsa_padding_mode:oaep', '-in', '/tmp/k.bin'], capture_output=True, check=True).stdout.decode().strip()
+          open('/tmp/d.bin', 'wb').write(base64.b64decode(d['d']))
+          h = subprocess.run(['openssl', 'enc', '-d', '-aes-256-cbc', '-K', key, '-iv', d['iv'], '-in', '/tmp/d.bin'], capture_output=True, check=True).stdout.decode().strip()
+          open('/tmp/hash.txt', 'w').write(h)
+          print('Liens reçus et déchiffrés (non affichés).')
+          PY
+
+      - name: Vérification réelle (Chrome Android simulé sur l'adresse du tunnel)
+        run: |
+          cd test
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.49.1 > /dev/null 2>&1
+          npx playwright install --with-deps chromium > /dev/null 2>&1
+          URL_FILE=/tmp/url.txt HASH_FILE=/tmp/hash.txt ROM=/tmp/vanilla.nds node verify.js
+          V=$(cat /tmp/verify_ok 2>/dev/null || echo 0)
+          echo "{\"stage\":\"verified\",\"ok\":$([ "$V" = "1" ] && echo true || echo false)}" > /tmp/st.json
+          python3 - <<'PY' > /tmp/runner2.json
+          import json
+          r = {"stage": "verified", "ok": open('/tmp/verify_ok').read().strip() == '1' if __import__('os').path.exists('/tmp/verify_ok') else False}
+          print(json.dumps(r))
+          PY
+          ENC=$(openssl pkeyutl -encrypt -pubin -inkey me.pub.pem -pkeyopt rsa_padding_mode:oaep -in /tmp/url.txt | base64 -w0)
+          python3 - "$ENC" <<'PY' > /tmp/runner.json
+          import json, sys, os
+          ok = os.path.exists('/tmp/verify_ok') and open('/tmp/verify_ok').read().strip() == '1'
+          print(json.dumps({"stage": "verified", "ok": ok, "url_enc": sys.argv[1], "pub": open("/home/runner/k/runner.pub").read()}))
+          PY
+          curl -s -X POST --data-binary @/tmp/runner.json "$FN?action=runner-put"; echo
+
+      - name: Garder la page en ligne (~5 h)
+        if: always()
+        run: |
+          echo "Page servie jusqu'à la fin du créneau."
+          end=$(( $(date +%s) + 5*3600 ))
+          while [ $(date +%s) -lt $end ]; do
+            sleep 300
+            curl -s -o /dev/null -w "vérif $(date +%H:%M) %{http_code}\n" "$(cat /tmp/url.txt)/index.html" | sed 's#https://[^ ]*##' || true
+          done

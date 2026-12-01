@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Banc d'essai HG-Engine</title>
+<style>
+:root{--bg:#0f1116;--card:#191c25;--line:#2a2f3d;--fg:#eef0f6;--mut:#9aa1b6;--acc:#f2c14e;--ok:#5fd38a;--bad:#ff6b6b}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#setup{max-width:560px;margin:auto;padding:20px max(16px,env(safe-area-inset-left)) 40px}
+h1{font-size:22px;margin:6px 0 4px}p{margin:6px 0;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+.step{display:flex;gap:10px;align-items:center;margin:8px 0}.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:12px}
+.step.done .dot{background:var(--ok);border-color:var(--ok);color:#0b1a10}.step.run .dot{border-color:var(--acc)}.step.err .dot{background:var(--bad);border-color:var(--bad)}
+.step span{min-width:0}
+progress{width:100%;height:10px;accent-color:var(--acc)}
+.big{display:block;width:100%;background:var(--acc);color:#14110a;border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:700;margin-top:12px}
+.big.sec{background:#2a2f3d;color:var(--fg);font-size:15px;padding:12px}
+.big:disabled{opacity:.45}
+label.file{display:block;background:#222634;border:1px dashed #4a5168;border-radius:12px;padding:14px;text-align:center;font-weight:600;margin-top:10px}
+label.file input{display:none}
+#log{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-wrap;max-height:220px;overflow:auto}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#game{width:100vw;height:100vh}
+#hud{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:9999;display:none;pointer-events:none;font:12px/1.3 ui-monospace,Menlo,monospace}
+#hud .bar{display:flex;gap:6px;justify-content:flex-end;align-items:center;padding:4px max(6px,env(safe-area-inset-right))}
+#hud .txt{background:#000c;color:#8dfca6;padding:4px 8px;border-radius:8px}
+#hud button{pointer-events:auto;border:0;border-radius:8px;padding:6px 10px;font:600 12px system-ui;background:#2a2f3d;color:#fff}
+#hud button.on{background:var(--acc);color:#14110a}
+</style></head><body>
+<div id="setup">
+  <h1>Banc d'essai HG-Engine</h1>
+  <p>Test privé sur ton téléphone. Ta ROM ne quitte jamais l'appareil : seul un rapport de mesures (vitesse, mémoire, sauvegarde) est envoyé.</p>
+  <div class="card" id="steps">
+    <div class="step" id="s-dl"><div class="dot">1</div><span>Télécharger le patch HG-Engine (50 Mo)</span></div>
+    <progress id="pg" max="100" value="0" hidden></progress>
+    <div class="step" id="s-rom"><div class="dot">2</div><span>Choisir ta ROM HeartGold d'origine</span></div>
+    <label class="file" id="pick" hidden>Choisir la ROM HeartGold (.nds)<input type="file" id="vanilla"></label>
+    <div class="step" id="s-patch"><div class="dot">3</div><span>Patcher, vérifier et garder la ROM</span></div>
+    <div class="step" id="s-play"><div class="dot">4</div><span>Jouer : les mesures se font toutes seules</span></div>
+    <button class="big" id="play" hidden>Jouer</button>
+  </div>
+  <div class="card"><b>Rapport</b><p id="repstate">Pas encore envoyé.</p>
+    <button class="big sec" id="send">Envoyer le rapport maintenant</button>
+    <button class="big sec" id="copy">Copier le rapport</button>
+    <button class="big sec" id="reset">Tout effacer de ce téléphone</button></div>
+  <div class="card"><b>Journal</b><div id="log"></div></div>
+</div>
+<div id="game-wrap"></div>
+<div id="hud"><div class="bar"><span class="txt" id="hudtxt">…</span><button id="b-carte" class="on">Carte</button><button id="b-combat">Combat</button></div></div>
+<script>
+"use strict";
+// Access links (signed, temporary) and the report key are NOT in this file:
+// they come from the part of the link after "#", which browsers never send to a server.
+const CFG = (() => {
+  const fromHash = () => { try { const h = location.hash.slice(1); if (!h) return null; return JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return null; } };
+  let c = fromHash();
+  try { if (c) localStorage.setItem("hge_cfg", JSON.stringify(c)); else c = JSON.parse(localStorage.getItem("hge_cfg")); } catch (e) {}
+  return c;
+})();
+const EXPECT_SHA1 = "e57922e52489ebe20b8ca32d599360f090ef9745";
+const VANILLA_SHA1 = "4fcded0e2713dc03929845de631d0932ea2b5a37";
+const EJS_BASE = "https://cdn.jsdelivr.net/npm/@emulatorjs/emulatorjs@4.2.3/data/";
+const CORE_BASE = "https://cdn.jsdelivr.net/npm/@emulatorjs/core-desmume2015@4.2.3/";
+const GAME = "hge-test";
+const $ = (id) => document.getElementById(id);
+const T0 = performance.now();
+const mb = (n) => n < 10485760 ? Math.round(n / 1024) + " Ko" : (n / 1048576).toFixed(0) + " Mo";
+const st = (id, cls) => { $(id).className = "step " + cls; };
+
+// ---- persistent test state (this phone only) -------------------------------
+const LS = "hge_bench";
+function load() { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } }
+const R = Object.assign({ id: Math.random().toString(36).slice(2, 10), sessions: [], events: [], samples: [], save: null }, load());
+function persist() { try { localStorage.setItem(LS, JSON.stringify(R)); } catch (e) {} }
+const SESSION = { n: R.sessions.length + 1, start: new Date().toISOString(), ua: navigator.userAgent };
+R.sessions.push(SESSION);
+function ev(msg, cls) {
+  const line = "[" + ((performance.now() - T0) / 1000).toFixed(1) + " s] " + msg;
+  const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = line; $("log").appendChild(d); $("log").scrollTop = 1e9;
+  R.events.push({ t: new Date().toISOString(), s: SESSION.n, m: msg }); if (R.events.length > 400) R.events.shift(); persist();
+}
+// a game that was running when the page died is reported at the next opening
+try { if (sessionStorage.getItem("hge_running") === "1") ev("La page s'était rechargée pendant le jeu (possible manque de mémoire).", "bad"); } catch (e) {}
+
+async function device() {
+  const d = { ua: navigator.userAgent, ram: navigator.deviceMemory || null, cores: navigator.hardwareConcurrency || null,
+    screen: screen.width + "x" + screen.height + " @" + devicePixelRatio, secure: isSecureContext };
+  try { const e = await navigator.storage.estimate(); d.storageUsed = e.usage; d.storageQuota = e.quota; } catch (e) {}
+  try { d.persisted = await navigator.storage.persisted(); } catch (e) {}
+  if (performance.memory) d.jsLimit = performance.memory.jsHeapSizeLimit;
+  return d;
+}
+function mem() {
+  const m = {}; if (performance.memory) m.js = performance.memory.usedJSHeapSize;
+  try { m.wasm = EJS_emulator.Module.HEAPU8.length; } catch (e) {}
+  return m;
+}
+
+// ---- report -------------------------------------------------------------------
+let lastSent = 0;
+async function report(reason) {
+  if (!CFG) return false;
+  const body = JSON.stringify({ id: R.id, reason, at: new Date().toISOString(), device: await device(), sessions: R.sessions,
+    save: R.save, events: R.events.slice(-150), samples: R.samples.slice(-600), mem: mem() });
+  try {
+    const r = await fetch(CFG.report, { method: "POST", headers: { "x-key": CFG.reportKey, "content-type": "application/json" }, body, keepalive: body.length < 60000 });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    lastSent = Date.now(); $("repstate").textContent = "Envoyé à " + new Date().toLocaleTimeString("fr-FR") + " (" + reason + ").";
+    return true;
+  } catch (e) { $("repstate").textContent = "Envoi impossible pour l'instant (" + e.message + "). Il sera retenté."; return false; }
+}
+$("send").onclick = () => report("bouton");
+$("copy").onclick = async () => { const t = JSON.stringify({ device: await device(), sessions: R.sessions, save: R.save, events: R.events, samples: R.samples }, null, 1);
+  try { await navigator.clipboard.writeText(t); $("repstate").textContent = "Rapport copié."; } catch (e) { $("repstate").textContent = "Copie refusée par le navigateur."; } };
+let resetArm = 0;
+$("reset").onclick = async () => {
+  if (Date.now() - resetArm > 4000) { resetArm = Date.now(); $("reset").textContent = "Appuie encore pour confirmer"; return; }
+  try { localStorage.removeItem(LS); await new Promise((r) => { const q = indexedDB.deleteDatabase("hge-bench"); q.onsuccess = q.onerror = q.onblocked = r; }); } catch (e) {}
+  $("reset").textContent = "Effacé. Recharge la page."; };
+
+function sha1js(u8) {
+  const H = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0], W = new Uint32Array(80);
+  const len = u8.length, total = ((len + 9 + 63) >> 6) << 6, tail = new Uint8Array(total - (len & ~63));
+  tail.set(u8.subarray(len & ~63)); tail[len & 63] = 0x80;
+  const bits = len * 8, dv = new DataView(tail.buffer);
+  dv.setUint32(tail.length - 4, bits >>> 0); dv.setUint32(tail.length - 8, Math.floor(bits / 4294967296));
+  const block = (b, o) => {
+    for (let i = 0; i < 16; i++) W[i] = (b[o + 4 * i] << 24) | (b[o + 4 * i + 1] << 16) | (b[o + 4 * i + 2] << 8) | b[o + 4 * i + 3];
+    for (let i = 16; i < 80; i++) { const x = W[i - 3] ^ W[i - 8] ^ W[i - 14] ^ W[i - 16]; W[i] = (x << 1) | (x >>> 31); }
+    let [a, b2, c, d, e] = H;
+    for (let i = 0; i < 80; i++) {
+      const f = i < 20 ? (b2 & c) | (~b2 & d) : i < 40 ? b2 ^ c ^ d : i < 60 ? (b2 & c) | (b2 & d) | (c & d) : b2 ^ c ^ d;
+      const k = i < 20 ? 0x5A827999 : i < 40 ? 0x6ED9EBA1 : i < 60 ? 0x8F1BBCDC : 0xCA62C1D6;
+      const t = (((a << 5) | (a >>> 27)) + f + e + k + W[i]) | 0;
+      e = d; d = c; c = (b2 << 30) | (b2 >>> 2); b2 = a; a = t;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b2) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0;
+  };
+  for (let o = 0; o + 64 <= len; o += 64) block(u8, o);
+  for (let o = 0; o < tail.length; o += 64) block(tail, o);
+  return H.map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+function applyBps(source, patch) {
+  const p = new Uint8Array(patch);
+  const src = new Uint8Array(source);
+  let pos = 4;
+  const rd = () => {
+    let data = 0, shift = 1;
+    for (;;) {
+      const x = p[pos++];
+      data += (x & 0x7f) * shift;
+      if (x & 0x80) return data;
+      shift *= 128;
+      data += shift;
+    }
+  };
+  if (String.fromCharCode(p[0], p[1], p[2], p[3]) !== "BPS1") throw new Error("patch invalide");
+  rd();
+  const out = new Uint8Array(rd());
+  const meta = rd();
+  pos += meta;
+  const end = p.length - 12;
+  let o = 0, srcRel = 0, tgtRel = 0;
+  while (pos < end) {
+    const d = rd();
+    const mode = d % 4, n = Math.floor(d / 4) + 1;
+    if (mode === 0) {
+      out.set(src.subarray(o, o + n), o);
+    } else if (mode === 1) {
+      out.set(p.subarray(pos, pos + n), o);
+      pos += n;
+    } else if (mode === 2) {
+      const r = rd();
+      srcRel += (r & 1 ? -1 : 1) * Math.floor(r / 2);
+      out.set(src.subarray(srcRel, srcRel + n), o);
+      srcRel += n;
+    } else {
+      const r = rd();
+      tgtRel += (r & 1 ? -1 : 1) * Math.floor(r / 2);
+      for (let i = 0; i < n; i++) out[o + i] = out[tgtRel++];
+    }
+    o += n;
+  }
+  return out;
+}
+
+
+async function sha1(u8) {
+  if (crypto.subtle) { const h = await crypto.subtle.digest("SHA-1", u8); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+  return sha1js(u8);
+}
+const hash32 = (u8) => { let h = 2166136261; for (let i = 0; i < u8.length; i += 7) h = Math.imul(h ^ u8[i], 16777619); return (h >>> 0).toString(16) + ":" + u8.length; };
+
+// ---- IndexedDB (patched ROM kept on this phone) ---------------------------------
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open("hge-bench", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function get(k) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function put(k, v) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+
+// ---- flow ---------------------------------------------------------------------------
+let PATCH = null, ROM = null;
+async function downloadPatch() {
+  st("s-dl", "run"); $("pg").hidden = false;
+  const t = performance.now(), chunks = []; let got = 0; const total = 50196569;
+  for (const url of CFG.parts) {
+    const r = await fetch(url); if (!r.ok) throw new Error("patch indisponible (HTTP " + r.status + ")" + (Date.now() > Date.parse(CFG.expires) ? " : le lien a expiré" : ""));
+    const rd = r.body.getReader();
+    for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; $("pg").value = Math.round(got / total * 100); }
+  }
+  const gz = new Blob(chunks);
+  PATCH = await new Response(gz.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const s = (performance.now() - t) / 1000;
+  ev("Patch téléchargé : " + mb(got) + " en " + s.toFixed(1) + " s (" + (got / 1048576 / s).toFixed(1) + " Mo/s), décompressé " + mb(PATCH.byteLength), "ok");
+  $("pg").hidden = true; st("s-dl", "done");
+}
+async function prepare(file) {
+  st("s-rom", "run");
+  const van = new Uint8Array(await file.arrayBuffer());
+  const vs = await sha1(van);
+  if (vs !== VANILLA_SHA1) { st("s-rom", "err"); ev("Cette ROM n'est pas la HeartGold US d'origine (SHA-1 " + vs + "). Choisis l'autre fichier.", "bad"); return; }
+  st("s-rom", "done"); $("pick").hidden = true; ev("ROM d'origine reconnue (" + mb(van.length) + ").", "ok");
+  st("s-patch", "run");
+  let t = performance.now(); const rom = applyBps(van.buffer, PATCH); const tp = performance.now() - t;
+  t = performance.now(); const h = await sha1(rom); const th = performance.now() - t;
+  if (h !== EXPECT_SHA1) { st("s-patch", "err"); ev("ROM patchée incorrecte (SHA-1 " + h + ").", "bad"); report("erreur patch"); return; }
+  ev("ROM patchée en " + Math.round(tp) + " ms, SHA-1 vérifié en " + Math.round(th) + " ms : OK", "ok");
+  PATCH = null; ROM = new Blob([rom]);
+  try { t = performance.now(); await put("rom", ROM); await put("meta", { at: Date.now(), size: rom.length }); ev("ROM gardée sur le téléphone en " + Math.round(performance.now() - t) + " ms.", "ok"); }
+  catch (e) { ev("Impossible de garder la ROM sur le téléphone : " + e.message, "bad"); }
+  try { await navigator.storage.persist(); } catch (e) {}
+  st("s-patch", "done"); ready();
+}
+function ready() { st("s-play", "run"); $("play").hidden = false; $("play").focus(); report("prêt"); }
+$("vanilla").onchange = () => { const f = $("vanilla").files[0]; if (f) prepare(f).catch((e) => { ev("Erreur : " + e.message, "bad"); report("erreur"); }); };
+$("play").onclick = () => start();
+
+(async () => {
+  if (!CFG || !CFG.parts) { ev("Lien incomplet : ouvre le lien complet reçu (avec la partie après #).", "bad"); st("s-dl", "err"); return; }
+  const d = await device();
+  ev("Session " + SESSION.n + " · " + (d.ram ? d.ram + " Go RAM (arrondi)" : "RAM inconnue") + " · " + (d.cores || "?") + " cœurs · stockage " + (d.storageQuota ? mb(d.storageUsed) + " / " + mb(d.storageQuota) : "?"));
+  if (Date.now() > Date.parse(CFG.expires)) ev("Attention : le lien du patch a expiré le " + new Date(CFG.expires).toLocaleString("fr-FR") + ".", "bad");
+  try {
+    const meta = await get("meta");
+    if (meta) {
+      const t = performance.now(); ROM = await get("rom");
+      if (ROM && ROM.size === meta.size) {
+        ev("ROM déjà préparée retrouvée sur le téléphone (relue en " + Math.round(performance.now() - t) + " ms) : pas de nouveau téléchargement.", "ok");
+        ["s-dl", "s-rom", "s-patch"].forEach((s) => st(s, "done")); ready(); return;
+      }
+    }
+  } catch (e) { ev("Stockage du téléphone indisponible : " + e.message, "bad"); }
+  try { await downloadPatch(); st("s-rom", "run"); $("pick").hidden = false; }
+  catch (e) { st("s-dl", "err"); ev("Erreur de téléchargement : " + e.message, "bad"); report("erreur téléchargement"); }
+})();
+
+// ---- emulator + automatic measurements --------------------------------------------------
+function start() {
+  $("setup").hidden = true; $("play").hidden = true;
+  $("game-wrap").innerHTML = '<div id="game"></div>';
+  window.EJS_player = "#game"; window.EJS_core = "desmume2015"; window.EJS_pathtodata = EJS_BASE; window.EJS_DEBUG_XX = true;
+  window.EJS_paths = { "desmume2015-wasm.data": CORE_BASE + "desmume2015-wasm.data", "desmume2015-legacy-wasm.data": CORE_BASE + "desmume2015-legacy-wasm.data",
+    "desmume2015-thread-wasm.data": CORE_BASE + "desmume2015-thread-wasm.data", "desmume2015-thread-legacy-wasm.data": CORE_BASE + "desmume2015-thread-legacy-wasm.data",
+    "desmume2015.json": CORE_BASE + "reports/desmume2015.json" };
+  window.EJS_gameUrl = new File([ROM], GAME + ".nds"); window.EJS_gameName = GAME;
+  window.EJS_startOnLoaded = true; window.EJS_color = "#f2c14e";
+  window.EJS_defaultOptions = { "save-save-interval": "30", "desmume_pointer_type": "touch" };
+  window.EJS_onGameStart = onGameStart;
+  ev("Chargement de l'émulateur…");
+  const s = document.createElement("script"); s.src = EJS_BASE + "loader.js";
+  s.onerror = () => { $("setup").hidden = false; ev("Impossible de charger l'émulateur (réseau ?).", "bad"); report("erreur émulateur"); };
+  document.body.appendChild(s);
+}
+let mode = "carte";
+$("b-carte").onclick = () => setMode("carte"); $("b-combat").onclick = () => setMode("combat");
+function setMode(m) { mode = m; $("b-carte").className = m === "carte" ? "on" : ""; $("b-combat").className = m === "combat" ? "on" : ""; ev("Repère : " + m); }
+
+function onGameStart() {
+  const gm = EJS_emulator.gameManager; const t0 = performance.now();
+  try { sessionStorage.setItem("hge_running", "1"); } catch (e) {}
+  $("hud").style.display = "block"; st("s-play", "done");
+  ev("Jeu démarré.", "ok");
+  const savePath = () => gm.getSaveFilePath();
+  const readSave = () => { try { const p = savePath(); if (!gm.FS.analyzePath(p).exists) return null; const u = gm.FS.readFile(p); if (!u.length) return null; for (let i = 0; i < u.length; i += 97) if (u[i] !== 0xff && u[i] !== 0) return u; return null; } catch (e) { return null; } };
+  // save found at start? compared with the last one written by the game on this phone
+  setTimeout(() => {
+    const s = readSave();
+    if (!s) ev("Aucune sauvegarde du jeu au démarrage (normal pour une première partie).");
+    else { const h = hash32(s); ev("Sauvegarde du jeu trouvée au démarrage (" + mb(s.length) + ")" + (R.save ? (R.save.hash === h ? " : identique à la dernière écrite, rechargement OK" : " : DIFFÉRENTE de la dernière écrite") : ""), R.save && R.save.hash !== h ? "bad" : "ok"); }
+  }, 1500);
+  let lastF = gm.getFrameNum(), lastT = performance.now(), bucket = [];
+  setInterval(() => {
+    const f = gm.getFrameNum(), n = performance.now(), fps = (f - lastF) / ((n - lastT) / 1000); lastF = f; lastT = n;
+    const m = mem(); bucket.push(fps);
+    $("hudtxt").textContent = Math.round(fps) + " img/s · émul. " + (m.wasm ? mb(m.wasm) : "?") + (ROM ? " · total ≥ " + mb((m.wasm || 0) + ROM.size) : "") + (m.js ? " · JS " + mb(m.js) : "");
+    if (bucket.length >= 10) {   // one sample every 10 s
+      const avg = bucket.reduce((a, b) => a + b, 0) / bucket.length, min = Math.min(...bucket);
+      R.samples.push({ t: Math.round((n - t0) / 1000), s: SESSION.n, mode, avg: +avg.toFixed(1), min: Math.round(min), wasm: m.wasm || null, js: m.js || null, hidden: document.hidden });
+      if (R.samples.length > 2000) R.samples.shift(); persist(); bucket = [];
+    }
+  }, 1000);
+  // the game's save is copied to the phone storage every 15 s; each new save is logged
+  setInterval(() => {
+    try { gm.saveSaveFiles(); } catch (e) {}
+    const s = readSave(); if (!s) return;
+    const h = hash32(s);
+    if (!R.save || R.save.hash !== h) { R.save = { hash: h, size: s.length, at: new Date().toISOString(), session: SESSION.n }; persist(); ev("Nouvelle sauvegarde du jeu enregistrée sur le téléphone (" + mb(s.length) + ").", "ok"); }
+  }, 15000);
+  setInterval(() => report("auto"), 60000);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { try { gm.saveSaveFiles(); } catch (e) {} report("page cachée"); } });
+  window.addEventListener("pagehide", () => { try { sessionStorage.removeItem("hge_running"); } catch (e) {} });
+  setTimeout(() => report("démarrage"), 20000);
+}
+</script></body></html>
