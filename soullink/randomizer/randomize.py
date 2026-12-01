@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from movesets import MoveData, MovesetBuilder  # noqa: E402
 import gacha  # noqa: E402
 import learnsets  # noqa: E402
+import levels  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -444,7 +445,12 @@ def boss_floor(level):
 # the current Kanto level cap (they can be fought in any order); Red less grindy.
 END_GAME = {245: (47, 5), 247: (48, 5), 418: (48, 5), 246: (49, 5), 244: (50, 5),
             253: (60, 5), 254: (60, 5), 255: (60, 5), 256: (60, 5), 257: (60, 5), 258: (60, 5), 259: (60, 5),
-            261: (62, 5), 260: (80, 7)}
+            261: (62, 5), 260: (80, 7),
+            # rival (Burned Tower, Goldenrod Tunnel, Victory Road) and Team Rocket executives,
+            # a few levels under the level cap of the moment
+            263: (23, 4), 267: (23, 4), 270: (23, 4), 271: (38, 4), 288: (38, 4), 289: (38, 4),
+            264: (46, 4), 268: (46, 4), 272: (46, 4), 486: (15, 4), 488: (32, 3), 479: (33, 3),
+            487: (37, 3), 478: (38, 3), 485: (39, 3), 706: (37, 3)}
 
 
 def tune_end_game(data):
@@ -705,6 +711,7 @@ def main():
     ap.add_argument("--no-hidden-items", action="store_true", help="keep the original hidden items")
     ap.add_argument("--no-movesets", action="store_true", help="keep default level-up moves for trainers")
     ap.add_argument("--no-learnsets", action="store_true", help="keep the original level-up moves of every Pokémon")
+    ap.add_argument("--no-level-curve", action="store_true", help="keep vanilla trainer and wild levels")
     ap.add_argument("--no-full-teams", action="store_true", help="keep the original team size of bosses")
     ap.add_argument("--no-easter-eggs", action="store_true", help="keep the original trainer names")
     ap.add_argument("--no-statics", action="store_true", help="keep vanilla static encounters")
@@ -754,6 +761,14 @@ def main():
         fill_boss_teams(dex, Picker(dex, rng, args.legendaries), data, themed=not args.no_trainers)
         tune_end_game(data)
         save_json(TRAINERS, data)
+    if not args.no_level_curve:
+        data = load_json(TRAINERS)
+        n_tr = levels.scale_trainers(GAME, data)
+        save_json(TRAINERS, data)
+        enc = load_json(ENCOUNTERS)
+        n_wild = levels.scale_wild(GAME, enc)
+        save_json(ENCOUNTERS, enc)
+        summary.append(f"level curve: {n_tr} trainers and {n_wild} wild areas raised toward the level cap")
         summary.append("bosses: 6 Pokémon each" + ("" if args.no_trainers else ", leaders and Elite Four themed by type"))
     if not args.no_easter_eggs:
         rng = random.Random(f"{args.seed}/eggs")
