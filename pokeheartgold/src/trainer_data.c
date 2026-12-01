@@ -301,6 +301,7 @@ void CreateNPCTrainerParty(BattleSetup *enemies, int partyIndex, enum HeapID hea
     // array, with bit 0 being custom moveset and bit 1 being held item.
     // Game Freak didn't do it that way, instead using a switch statement and a lot
     // of code duplication. This has been the case since the 2nd generation games.
+    SoulLink_SetTrainerClass(enemies->trainer[partyIndex].data.trainerClass);
     switch (enemies->trainer[partyIndex].data.trainerType) {
     case TRTYPE_MON: {
         TRPOKE_NOITEM_DFLTMOVES *monSpecies;

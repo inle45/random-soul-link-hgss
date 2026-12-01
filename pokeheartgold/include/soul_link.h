@@ -111,6 +111,15 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CMD_TRADE_IMPORT 5 // replace party[tradeSlot] with tradeIn (becomes the player's own)
 #define SOULLINK_CMD_GHOST        6 // battle the partner's ghost team (ghostIn)
 #define SOULLINK_CMD_SAVE         8 // save the game (auto-save from the web page)
+// Debug commands (web page with ?debug=1). Arguments: u16 at ghostIn[0..7].
+#define SOULLINK_CMD_DBG_WARP     20 // map, x, z
+#define SOULLINK_CMD_DBG_BADGES   21 // johto mask, kanto mask, game clear
+#define SOULLINK_CMD_DBG_LEVEL    22 // level for the whole party (+ full heal)
+#define SOULLINK_CMD_DBG_ITEM     23 // item, count
+#define SOULLINK_CMD_DBG_TRAINER  24 // trainer id: start that trainer battle
+#define SOULLINK_CMD_DBG_FLAG     25 // flag, value
+#define SOULLINK_CMD_DBG_VAR      26 // var, value
+#define SOULLINK_CMD_DBG_MON      27 // species, level
 #define SOULLINK_CMD_BURY         7 // move the dead Pokémon of the party to the last PC box ("Graveyard")
 
 #define SOULLINK_MON_SIZE 0xEC // sizeof(Pokemon)
@@ -219,6 +228,7 @@ void SoulLink_AfterBattle(FieldSystem *fieldSystem);
 void SoulLink_StartGhostBattle(FieldSystem *fieldSystem);
 // Trainer Pokémon level with the run event's percentage (trainer_data.c).
 u32 SoulLink_TrainerLevel(u32 level);
+void SoulLink_SetTrainerClass(u8 trainerClass);
 // Starter clause (choose_starter_app.c): TRUE if the partner already has it.
 BOOL SoulLink_StarterTaken(u16 species);
 // Experience multiplier set from the web page (percent).

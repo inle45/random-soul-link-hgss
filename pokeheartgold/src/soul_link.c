@@ -27,6 +27,12 @@
 #include "use_item_on_mon.h"
 #include "filesystem.h"
 #include "pm_string.h"
+#include "constants/map_sections.h"
+#include "constants/trainer_class.h"
+#include "encounter.h"
+#include "task.h"
+#include "script_pokemon_util.h"
+#include "field_warp_tasks.h"
 #include "overlay_01.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
@@ -60,16 +66,25 @@ static const u8 sJohtoLevelCaps[9] = {
 // After becoming Champion: by number of Kanto badges owned. The Kanto gyms can
 // be done in any order, so these grow progressively. Index 8 = Red.
 static const u8 sKantoLevelCaps[9] = {
-    51,
-    54,
+    52,
+    53,
     54,
     55,
     56,
-    59,
-    59,
-    60, // Blue
-    88, // Red
+    57,
+    58,
+    62, // Blue
+    80, // Red
 };
+
+// Kanto leaders are built with an ace at this level; the game shifts their team
+// to the current level cap, so the gyms can be done in any order.
+#define SOULLINK_KANTO_LEADER_ACE 60
+static u8 sTrainerClass;
+
+void SoulLink_SetTrainerClass(u8 trainerClass) {
+    sTrainerClass = trainerClass;
+}
 
 static int CountBits8(u8 bits) {
     int n = 0;
@@ -514,6 +529,19 @@ BOOL SoulLink_IsCatchBlocked(void) {
 }
 
 u32 SoulLink_TrainerLevel(u32 level) {
+    switch (sTrainerClass) {
+    case TRAINERCLASS_LEADER_BROCK:
+    case TRAINERCLASS_LEADER_MISTY:
+    case TRAINERCLASS_LEADER_LT_SURGE:
+    case TRAINERCLASS_LEADER_ERIKA:
+    case TRAINERCLASS_LEADER_JANINE:
+    case TRAINERCLASS_LEADER_SABRINA:
+    case TRAINERCLASS_LEADER_BLAINE:
+        if (level <= SOULLINK_KANTO_LEADER_ACE + 2) {
+            level = level + SoulLink_GetLevelCap() - SOULLINK_KANTO_LEADER_ACE;
+        }
+        break;
+    }
     if (gSoulLink.trainerLevelPercent == 0 || gSoulLink.trainerLevelPercent == 100) {
         return level;
     }
@@ -591,7 +619,72 @@ static void BuryDead(SaveData *saveData, Party *party) {
     }
 }
 
+// ---- debug commands (only sent by the web page in ?debug=1 mode) ----------
+static u32 sDbgTrainer, sDbgWin;
+static BOOL Task_DbgTrainerBattle(TaskManager *taskman) {
+    u32 *state = TaskManager_GetStatePtr(taskman);
+    if (*state == 0) {
+        (*state)++;
+        SetupAndStartTrainerBattle(taskman, sDbgTrainer, 0, 0, FALSE, FALSE, HEAP_ID_FIELD2, &sDbgWin);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static void RunDebugCommand(FieldSystem *fieldSystem, Party *party, u8 cmd) {
+    const u16 *arg = (const u16 *)gSoulLink.ghostIn;
+    SaveData *saveData = fieldSystem->saveData;
+    PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
+    switch (cmd) {
+    case SOULLINK_CMD_DBG_WARP:
+        sub_020538C0(fieldSystem, arg[0], -1, arg[1], arg[2], 1);
+        break;
+    case SOULLINK_CMD_DBG_BADGES:
+        profile->johtoBadges = arg[0];
+        profile->kantoBadges = arg[1];
+        if (arg[2]) {
+            PlayerProfile_SetGameClearFlag(profile);
+        }
+        break;
+    case SOULLINK_CMD_DBG_LEVEL:
+        for (int i = 0; i < Party_GetCount(party); i++) {
+            Pokemon *mon = Party_GetMonByIndex(party, i);
+            u32 exp = GetMonExpBySpeciesAndLevel(GetMonData(mon, MON_DATA_SPECIES, NULL), arg[0]);
+            SetMonData(mon, MON_DATA_EXPERIENCE, &exp);
+            CalcMonLevelAndStats(mon);
+        }
+        HealParty(party);
+        break;
+    case SOULLINK_CMD_DBG_ITEM:
+        Bag_AddItem(Save_Bag_Get(saveData), arg[0], arg[1], HEAP_ID_FIELD2);
+        break;
+    case SOULLINK_CMD_DBG_TRAINER:
+        sDbgTrainer = arg[0];
+        FieldSystem_CreateTask(fieldSystem, Task_DbgTrainerBattle, NULL);
+        break;
+    case SOULLINK_CMD_DBG_FLAG:
+        if (arg[1]) {
+            Save_VarsFlags_SetFlagInArray(Save_VarsFlags_Get(saveData), arg[0]);
+        } else {
+            Save_VarsFlags_ClearFlagInArray(Save_VarsFlags_Get(saveData), arg[0]);
+        }
+        break;
+    case SOULLINK_CMD_DBG_VAR:
+        FieldSystem_VarSet(fieldSystem, arg[0], arg[1]);
+        break;
+    case SOULLINK_CMD_DBG_MON:
+        GiveMon(HEAP_ID_FIELD2, saveData, arg[0], arg[1], 0, 0, 0, MAPSEC_MYSTERY_ZONE, 24);
+        break;
+    }
+}
+
 static void RunCommand(FieldSystem *fieldSystem, Party *party) {
+    if (gSoulLink.command >= SOULLINK_CMD_DBG_WARP) {
+        RunDebugCommand(fieldSystem, party, gSoulLink.command);
+        gSoulLink.command = 0;
+        gSoulLink.commandDone++;
+        return;
+    }
     switch (gSoulLink.command) {
     case SOULLINK_CMD_TRADE_EXPORT:
         gSoulLink.tradeResult = TradeExport(party) ? 1 : 2;

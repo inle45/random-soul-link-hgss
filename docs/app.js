@@ -517,6 +517,8 @@ class SoulLink {
       unlock("too_slow");
     }
     if (this.pendingCommand && r8(O.command) === 0) {
+      (this.pendingArgs || []).forEach((v, i) => { w8(0x940 + 2 * i, v & 0xff); w8(0x941 + 2 * i, (v >> 8) & 0xff); });
+      this.pendingArgs = null;
       w8(O.command, this.pendingCommand);
       this.pendingCommand = 0;
     }
@@ -883,6 +885,12 @@ class SoulLink {
     this.pendingCommand = CMD[name];
     toast(name === "heal" ? "Soin en cours…" : name === "bury" ? "Les morts vont au cimetière (boîte « Graveyard » du PC)…"
       : "Ouverture… (dès que tu es libre de bouger)");
+  }
+
+  debug(cmd, args) {
+    this.pendingArgs = args;
+    this.pendingCommand = cmd;
+    toast("Debug : commande " + cmd + " envoyée");
   }
 
   // -- trades between linked Pokémon (same capture area), 3 per run ---------
@@ -2082,6 +2090,7 @@ if (document.body.dataset.page === "spectate") {
   for (const [id, cmd] of [["cmd-heal", "heal"], ["cmd-pc", "pc"], ["cmd-relearn", "relearn"], ["cmd-bury", "bury"]]) {
     $(id).onclick = () => { if (soul) soul.command(cmd); $("panel").classList.add("hidden"); };
   }
+  if (new URLSearchParams(location.search).get("debug") === "1") setupDebug();
   $("new-run").onclick = startNewRun;
   $("end-new-run").onclick = startNewRun;
   $("end-close").onclick = () => $("end").classList.add("hidden");
@@ -2124,4 +2133,39 @@ if (document.body.dataset.page === "spectate") {
     location.reload();
   };
   boot();
+}
+
+// ---------------------------------------------------------------------------
+// Debug menu (?debug=1): warp, badges, levels, items, boss battles, flags
+// ---------------------------------------------------------------------------
+async function setupDebug() {
+  const d = await fetch("data/debug.json").then((r) => r.json()).catch(() => ({ warps: [], bosses: [], items: [] }));
+  const box = document.createElement("div");
+  box.id = "debug";
+  box.style.cssText = "position:fixed;right:6px;top:6px;z-index:99;background:#222a;color:#fff;font:13px sans-serif;padding:6px;border-radius:8px;max-width:260px";
+  const opt = (arr, f) => arr.map((x, i) => `<option value="${i}">${f(x)}</option>`).join("");
+  box.innerHTML = `<button id="dbg-t">🐞</button><div id="dbg-b" class="hidden" style="display:grid;gap:4px;margin-top:4px">
+    <select id="dbg-w">${opt(d.warps, (w) => w.name)}</select><button id="dbg-wgo">Téléporter</button>
+    <label>Badges Johto <input id="dbg-bj" type="number" min="0" max="8" value="8" style="width:40px"></label>
+    <label>Badges Kanto <input id="dbg-bk" type="number" min="0" max="8" value="0" style="width:40px"></label>
+    <label><input id="dbg-gc" type="checkbox"> Jeu fini (Ligue)</label><button id="dbg-bgo">Appliquer badges</button>
+    <label>Niveau équipe <input id="dbg-lv" type="number" min="1" max="100" value="50" style="width:50px"></label><button id="dbg-lgo">Fixer niveau</button>
+    <select id="dbg-it">${opt(d.items, (x) => x[0] + " ×" + x[2])}</select><button id="dbg-igo">Donner objet</button>
+    <select id="dbg-bo">${opt(d.bosses, (x) => x.name)}</select><button id="dbg-fgo">Combattre</button>
+    <label>Pokémon # <input id="dbg-sp" type="number" value="25" style="width:50px"> niv <input id="dbg-sl" type="number" value="50" style="width:40px"></label><button id="dbg-mgo">Donner Pokémon</button>
+    <label>Flag <input id="dbg-fl" type="number" style="width:60px"> = <input id="dbg-fv" type="number" value="1" style="width:30px"></label><button id="dbg-flgo">Fixer flag</button>
+    <label>Var <input id="dbg-vr" type="number" style="width:60px"> = <input id="dbg-vv" type="number" value="0" style="width:50px"></label><button id="dbg-vrgo">Fixer var</button>
+  </div>`;
+  document.body.appendChild(box);
+  const v = (id) => Number($(id).value) || 0;
+  const send = (cmd, args) => (soul ? soul.debug(cmd, args) : toast("Lance le jeu d'abord", true));
+  $("dbg-t").onclick = () => $("dbg-b").classList.toggle("hidden");
+  $("dbg-wgo").onclick = () => { const w = d.warps[v("dbg-w")]; send(20, [w.map, w.x, w.z]); };
+  $("dbg-bgo").onclick = () => send(21, [(1 << v("dbg-bj")) - 1, (1 << v("dbg-bk")) - 1, $("dbg-gc").checked ? 1 : 0]);
+  $("dbg-lgo").onclick = () => send(22, [v("dbg-lv")]);
+  $("dbg-igo").onclick = () => { const it = d.items[v("dbg-it")]; send(23, [it[1], it[2]]); };
+  $("dbg-fgo").onclick = () => send(24, [d.bosses[v("dbg-bo")].id]);
+  $("dbg-mgo").onclick = () => send(27, [v("dbg-sp"), v("dbg-sl")]);
+  $("dbg-flgo").onclick = () => send(25, [v("dbg-fl"), v("dbg-fv")]);
+  $("dbg-vrgo").onclick = () => send(26, [v("dbg-vr"), v("dbg-vv")]);
 }

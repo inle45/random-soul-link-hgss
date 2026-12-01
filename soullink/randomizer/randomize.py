@@ -439,6 +439,24 @@ def boss_floor(level):
     return 520
 
 
+# End-game levels (ace level, max gap to the ace). Johto Elite Four close to the
+# level cap 50; Kanto leaders at a reference ace of 60, the game shifts them to
+# the current Kanto level cap (they can be fought in any order); Red less grindy.
+END_GAME = {245: (47, 5), 247: (48, 5), 418: (48, 5), 246: (49, 5), 244: (50, 5),
+            253: (60, 5), 254: (60, 5), 255: (60, 5), 256: (60, 5), 257: (60, 5), 258: (60, 5), 259: (60, 5),
+            261: (62, 5), 260: (80, 7)}
+
+
+def tune_end_game(data):
+    for idx, (ace_level, gap) in END_GAME.items():
+        party = data["trainers"][idx]["party"]
+        if not party:
+            continue
+        top = max(m["level"] for m in party)
+        for m in party:
+            m["level"] = ace_level - min(gap, max(1, top - m["level"]) if m["level"] < top else 0)
+
+
 def fill_boss_teams(dex, picker, data, themed):
     """Give every important trainer 6 strong Pokémon (themed when possible)."""
     for trainer in data["trainers"]:
@@ -734,6 +752,7 @@ def main():
         rng = random.Random(f"{args.seed}/bosses")
         data = load_json(TRAINERS)
         fill_boss_teams(dex, Picker(dex, rng, args.legendaries), data, themed=not args.no_trainers)
+        tune_end_game(data)
         save_json(TRAINERS, data)
         summary.append("bosses: 6 Pokémon each" + ("" if args.no_trainers else ", leaders and Elite Four themed by type"))
     if not args.no_easter_eggs:
