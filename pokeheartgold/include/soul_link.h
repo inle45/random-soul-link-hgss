@@ -122,6 +122,14 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CMD_DBG_MON      27 // species, level
 #define SOULLINK_CMD_DBG_MOVE     28 // party slot, move slot, move
 #define SOULLINK_CMD_DBG_SWAP     29 // party slot a, party slot b
+// AI Game Master commands (args in ghostIn as u16, result in gmResult: 1 done, 2 refused)
+#define SOULLINK_CMD_GM_WILD      30 // species, level, shiny: wild battle now
+#define SOULLINK_CMD_GM_ITEM      31 // item, count
+#define SOULLINK_CMD_GM_LEVEL     32 // slot (6 = whole party), levels: never above the level cap
+#define SOULLINK_CMD_GM_HP        33 // slot (6 = whole party), percent of max HP (1..100): never kills
+#define SOULLINK_CMD_GM_MOVE      34 // slot, move slot, move
+#define SOULLINK_CMD_GM_GIVE      35 // species, level: bonus Pokemon (star), party must have room
+#define SOULLINK_GM_ALL           6
 #define SOULLINK_CMD_BURY         7 // move the dead Pokémon of the party to the last PC box ("Graveyard")
 
 #define SOULLINK_MON_SIZE 0xEC // sizeof(Pokemon)
@@ -175,7 +183,8 @@ typedef struct SoulLinkShared {
     u8 expPercent;                                 // 0x156 web -> game: experience multiplier (100 = x1, 0 = default)
     u8 options;                                    // 0x157 web -> game: SOULLINK_OPT_*
     u8 commandDone;                                // 0x158 incremented after each command
-    u8 unused2[2];                                 // 0x159
+    u8 unused2[1];                                 // 0x159 (debug builds)
+    u8 gmResult;                                   // 0x15A web <-> game: result of the last GM command
     u8 notice;                                     // 0x15B game -> web: SOULLINK_NOTICE_*, cleared by the web
     // --- layout version 3 -------------------------------------------------
     u8 tradeSlot;                                  // 0x15C web -> game: party slot for the trade commands
