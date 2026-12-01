@@ -29,6 +29,7 @@
 #include "pm_string.h"
 #include "constants/map_sections.h"
 #include "constants/trainer_class.h"
+#include "soul_link_family.h"
 #include "encounter.h"
 #include "task.h"
 #include "script_pokemon_util.h"
@@ -512,14 +513,25 @@ void SoulLink_OnBattleStart(BattleSetup *setup) {
         gSoulLink.catchBlocked = SOULLINK_CATCH_ZONE_USED;
         return;
     }
+    // Dupes clause on whole evolution families: meeting a relative of a
+    // Pokémon already caught (by me or by my partner) doesn't use the area up.
     u16 species = GetMonData(wild, MON_DATA_SPECIES, NULL);
-    if (Pokedex_CheckMonCaughtFlag(Save_Pokedex_Get(saveData), species)) {
-        gSoulLink.catchBlocked = SOULLINK_CATCH_DUPE;
-        return;
-    }
-    if (species < 512 && (gSoulLink.partnerCaught[species >> 3] & (1 << (species & 7)))) {
-        gSoulLink.catchBlocked = SOULLINK_CATCH_PARTNER_DUPE;
-        return;
+    if (species > 0 && species <= 493) {
+        u16 family = sSoulLinkFamily[species];
+        Pokedex *dex = Save_Pokedex_Get(saveData);
+        for (u16 s = 1; s <= 493; s++) {
+            if (sSoulLinkFamily[s] != family) {
+                continue;
+            }
+            if (Pokedex_CheckMonCaughtFlag(dex, s)) {
+                gSoulLink.catchBlocked = SOULLINK_CATCH_DUPE;
+                return;
+            }
+            if (gSoulLink.partnerCaught[s >> 3] & (1 << (s & 7))) {
+                gSoulLink.catchBlocked = SOULLINK_CATCH_PARTNER_DUPE;
+                return;
+            }
+        }
     }
     Save_VarsFlags_SetFlagInArray(flags, flag);
 }
@@ -653,6 +665,101 @@ static BOOL Task_DbgTrainerBattle(TaskManager *taskman) {
     return TRUE;
 }
 
+// --- AI Game Master -------------------------------------------------------
+
+static u32 sGmWin;
+static u16 sGmSpecies;
+static u8 sGmLevel, sGmShiny;
+static BOOL Task_GmWildBattle(TaskManager *taskman) {
+    u32 *state = TaskManager_GetStatePtr(taskman);
+    if (*state == 0) {
+        (*state)++;
+        SetupAndStartWildBattle(taskman, sGmSpecies, sGmLevel, &sGmWin, TRUE, sGmShiny);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static BOOL GmMonUsable(Pokemon *mon) {
+    return !GetMonData(mon, MON_DATA_IS_EGG, NULL) && !(GetMonData(mon, MON_DATA_MARKINGS, NULL) & SOULLINK_DEAD_MARKING)
+        && GetMonData(mon, MON_DATA_HP, NULL) != 0;
+}
+
+static u8 RunGmCommand(FieldSystem *fieldSystem, Party *party, u8 cmd) {
+    const u16 *arg = (const u16 *)gSoulLink.ghostIn;
+    SaveData *saveData = fieldSystem->saveData;
+    int count = Party_GetCount(party);
+    u32 cap = SoulLink_GetLevelCap();
+    int from = arg[0] == SOULLINK_GM_ALL ? 0 : arg[0], to = arg[0] == SOULLINK_GM_ALL ? count : arg[0] + 1;
+    BOOL done = FALSE;
+
+    switch (cmd) {
+    case SOULLINK_CMD_GM_WILD:
+        if (arg[0] == 0 || arg[0] > 493 || arg[1] == 0 || arg[1] > cap) {
+            return 2;
+        }
+        sGmSpecies = arg[0];
+        sGmLevel = arg[1];
+        sGmShiny = arg[2] != 0;
+        FieldSystem_CreateTask(fieldSystem, Task_GmWildBattle, NULL);
+        return 1;
+    case SOULLINK_CMD_GM_ITEM:
+        if (arg[0] == 0 || arg[1] == 0 || arg[1] > 10) {
+            return 2;
+        }
+        return Bag_AddItem(Save_Bag_Get(saveData), arg[0], arg[1], HEAP_ID_FIELD2) ? 1 : 2;
+    case SOULLINK_CMD_GM_LEVEL:
+        if (to > count || arg[1] == 0 || arg[1] > 10) {
+            return 2;
+        }
+        for (int i = from; i < to; i++) {
+            Pokemon *mon = Party_GetMonByIndex(party, i);
+            u32 level = GetMonData(mon, MON_DATA_LEVEL, NULL);
+            if (!GmMonUsable(mon) || level >= cap) {
+                continue;
+            }
+            level = level + arg[1] > cap ? cap : level + arg[1];
+            u32 exp = GetMonExpBySpeciesAndLevel(GetMonData(mon, MON_DATA_SPECIES, NULL), level);
+            SetMonData(mon, MON_DATA_EXPERIENCE, &exp);
+            CalcMonLevelAndStats(mon);
+            done = TRUE;
+        }
+        return done ? 1 : 2;
+    case SOULLINK_CMD_GM_HP:
+        if (to > count || arg[1] == 0 || arg[1] > 100) {
+            return 2;
+        }
+        for (int i = from; i < to; i++) {
+            Pokemon *mon = Party_GetMonByIndex(party, i);
+            if (!GmMonUsable(mon)) {
+                continue;
+            }
+            u32 hp = GetMonData(mon, MON_DATA_MAX_HP, NULL) * arg[1] / 100;
+            hp = hp == 0 ? 1 : hp;
+            SetMonData(mon, MON_DATA_HP, &hp);
+            done = TRUE;
+        }
+        return done ? 1 : 2;
+    case SOULLINK_CMD_GM_MOVE:
+        if (arg[0] >= count || arg[1] > 3 || arg[2] == 0 || arg[2] > 467 || !GmMonUsable(Party_GetMonByIndex(party, arg[0]))) {
+            return 2;
+        }
+        MonSetMoveInSlot_ResetPpUp(Party_GetMonByIndex(party, arg[0]), arg[2], arg[1]);
+        return 1;
+    case SOULLINK_CMD_GM_GIVE:
+        if (count >= PARTY_SIZE || arg[0] == 0 || arg[0] > 493 || arg[1] == 0 || arg[1] > cap) {
+            return 2;
+        }
+        GiveMon(HEAP_ID_FIELD2, saveData, arg[0], arg[1], 0, 0, 0, MAPSEC_MYSTERY_ZONE, 24);
+        if (Party_GetCount(party) != count + 1) {
+            return 2;
+        }
+        SoulLink_MarkBonus(Party_GetMonByIndex(party, count));
+        return 1;
+    }
+    return 2;
+}
+
 static void RunDebugCommand(FieldSystem *fieldSystem, Party *party, u8 cmd) {
     const u16 *arg = (const u16 *)gSoulLink.ghostIn;
     SaveData *saveData = fieldSystem->saveData;
@@ -711,6 +818,12 @@ static void RunDebugCommand(FieldSystem *fieldSystem, Party *party, u8 cmd) {
 }
 
 static void RunCommand(FieldSystem *fieldSystem, Party *party) {
+    if (gSoulLink.command >= SOULLINK_CMD_GM_WILD && gSoulLink.command <= SOULLINK_CMD_GM_GIVE) {
+        gSoulLink.gmResult = RunGmCommand(fieldSystem, party, gSoulLink.command);
+        gSoulLink.command = 0;
+        gSoulLink.commandDone++;
+        return;
+    }
     if (gSoulLink.command >= SOULLINK_CMD_DBG_WARP) {
         RunDebugCommand(fieldSystem, party, gSoulLink.command);
         gSoulLink.command = 0;

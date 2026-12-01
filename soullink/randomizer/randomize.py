@@ -623,6 +623,7 @@ def randomize_bug_contest(dex, picker):
 
 
 MAT454 = 8  # first trainer (Route 30): kept simple
+FIRST_RIVAL = {495, 496, 497}  # the rival at home (TRAINER_PASSERBY_BOY*): first battle, no item
 MINOR_ITEMS = ["ITEM_ORAN_BERRY", "ITEM_ORAN_BERRY", "ITEM_SITRUS_BERRY", "ITEM_CHERI_BERRY", "ITEM_PECHA_BERRY",
                "ITEM_QUICK_CLAW", "ITEM_SILK_SCARF", "ITEM_BRIGHTPOWDER", "ITEM_LEFTOVERS"]
 TYPE_ITEMS = {"Normal": "ITEM_SILK_SCARF", "Fighting": "ITEM_BLACK_BELT", "Flying": "ITEM_SHARP_BEAK",
@@ -666,8 +667,8 @@ def apply_movesets(dex, data, rng=None):
             mon["moves"] = builder.build(num, mon["level"], boss)
             if boss:
                 mon["difficulty"] = max(mon.get("difficulty", 0), 200)  # ~24 IVs
-            if idx == MAT454:
-                mon.pop("item", None)  # the first trainer: no items at all
+            if idx == MAT454 or idx in FIRST_RIVAL:
+                mon.pop("item", None)  # the first battles: no items at all
             elif boss:
                 mon["item"] = boss_item(rng, dex, personal, num, mon["level"])
             elif rng.random() < 0.2:

@@ -688,12 +688,18 @@ class SoulLink {
         }
       }
     }
-    // auto-save: every 3 minutes while walking around (never during a battle or a script)
+    // auto-save: every 6 minutes while walking around, only if the game changed since the
+    // last one (a DS save pauses the game ~1 s: it is announced so it is not a "freeze")
     if (!this.lastAutoSave) this.lastAutoSave = now;
-    if (state.visible && !inBattle && !this.trade && r8(O.command) === 0 && !this.pendingCommand && now - this.lastAutoSave > 180000) {
+    if (state.visible && !inBattle && !this.trade && r8(O.command) === 0 && !this.pendingCommand && now - this.lastAutoSave > 360000) {
       this.lastAutoSave = now;
-      this.pendingCommand = CMD.save;
-      this.silentCommand = true;
+      const key = JSON.stringify([party, state.badges, state.map]);
+      if (key !== this.lastAutoSaveKey) {
+        this.lastAutoSaveKey = key;
+        this.pendingCommand = CMD.save;
+        this.silentCommand = true;
+        toast("Sauvegarde automatique… (le jeu se fige 1 seconde)");
+      }
     }
     if (r8(O.catchBlocked) === 3 && inBattle) unlock("dupe");
     this.ghostStep(dv, b, now, state, inBattle);
