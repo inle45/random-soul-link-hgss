@@ -121,6 +121,7 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CMD_DBG_VAR      26 // var, value
 #define SOULLINK_CMD_DBG_MON      27 // species, level
 #define SOULLINK_CMD_DBG_MOVE     28 // party slot, move slot, move
+#define SOULLINK_CMD_DBG_SWAP     29 // party slot a, party slot b
 #define SOULLINK_CMD_BURY         7 // move the dead Pokémon of the party to the last PC box ("Graveyard")
 
 #define SOULLINK_MON_SIZE 0xEC // sizeof(Pokemon)

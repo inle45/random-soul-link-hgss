@@ -636,6 +636,11 @@ static void RunDebugCommand(FieldSystem *fieldSystem, Party *party, u8 cmd) {
     SaveData *saveData = fieldSystem->saveData;
     PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
     switch (cmd) {
+    case SOULLINK_CMD_DBG_SWAP:
+        if (arg[0] < Party_GetCount(party) && arg[1] < Party_GetCount(party)) {
+            Party_SwapSlots(party, arg[0], arg[1]);
+        }
+        break;
     case SOULLINK_CMD_DBG_MOVE:
         if (arg[0] < Party_GetCount(party)) {
             MonSetMoveInSlot_ResetPpUp(Party_GetMonByIndex(party, arg[0]), arg[2], arg[1] & 3);

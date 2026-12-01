@@ -455,14 +455,26 @@ class SoulLink {
     return mem ? new Uint8Array(mem.buffer) : null;
   }
 
+  // The magic can also be found in copies of the ROM (static data of the game):
+  // the live block is the one whose frame counter moves between two scans.
   find() {
     const h = this.heap();
     if (!h) return null;
     const u32 = new Uint32Array(h.buffer, 0, h.byteLength >>> 2);
+    const cands = [];
     for (let i = 0; i < u32.length - 1; i++) {
-      if (u32[i] === MAGIC0 && u32[i + 1] === MAGIC1) return i * 4;
+      if (u32[i] === MAGIC0 && u32[i + 1] === MAGIC1) cands.push(i * 4);
     }
-    return null;
+    const prev = this.prevFrames || {};
+    this.prevFrames = {};
+    let live = null;
+    for (const off of cands) {
+      if (off + BLOCK_SIZE > h.byteLength) continue;
+      const frame = u32[(off + 0x0c) >>> 2];
+      this.prevFrames[off] = frame;
+      if (prev[off] !== undefined && prev[off] !== frame && live === null) live = off;
+    }
+    return live;
   }
 
   dv() {
@@ -515,6 +527,9 @@ class SoulLink {
       w8(0x15b, 0);
       toast(`${this.partnerName} a déjà ce starter : choisis-en un autre !`, true);
       unlock("too_slow");
+    }
+    if (!this.pendingCommand && this.debugQueue && this.debugQueue.length && r8(O.command) === 0) {
+      [this.pendingCommand, this.pendingArgs] = this.debugQueue.shift();
     }
     if (this.pendingCommand && r8(O.command) === 0) {
       (this.pendingArgs || []).forEach((v, i) => { w8(0x940 + 2 * i, v & 0xff); w8(0x941 + 2 * i, (v >> 8) & 0xff); });
@@ -888,8 +903,7 @@ class SoulLink {
   }
 
   debug(cmd, args) {
-    this.pendingArgs = args;
-    this.pendingCommand = cmd;
+    (this.debugQueue = this.debugQueue || []).push([cmd, args]);
     toast("Debug : commande " + cmd + " envoyée");
   }
 
