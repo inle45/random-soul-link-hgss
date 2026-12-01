@@ -81,12 +81,12 @@ _SL_home_rival_done:
 	SetVar VAR_SCENE_ELMS_LAB, 4
 	SetVar VAR_SCENE_NEW_BARK_TOWN_OW, 3
 	SetVar VAR_SCENE_NEW_BARK_WEST_EXIT, 1
-	SetVar VAR_SCENE_PLAYERS_HOUSE_1F, 1
+	SetVar VAR_SCENE_PLAYERS_HOUSE_1F, 2
 	ReleaseAll
 	End
 
 _SL_home_rival_lost:
-	SetVar VAR_SCENE_PLAYERS_HOUSE_1F, 1
+	SetVar VAR_SCENE_PLAYERS_HOUSE_1F, 2
 	WhiteOut
 	ReleaseAll
 	End

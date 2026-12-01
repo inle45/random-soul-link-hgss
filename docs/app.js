@@ -655,6 +655,20 @@ class SoulLink {
     const pk = JSON.stringify(this.pendingKills);
     if (pk !== this.lastPk) { this.lastPk = pk; this.store.set("pendingKills", this.pendingKills); }
 
+    // measured game speed: suggest the slow device mode once if it can't keep up
+    const fr = r32(O.frame);
+    if (!this.fpsAt) { this.fpsAt = now; this.fpsFrame = fr; }
+    else if (now - this.fpsAt > 15000) {
+      const fps = (fr - this.fpsFrame) * 1000 / (now - this.fpsAt);
+      this.fps = Math.round(fps);
+      this.fpsAt = now; this.fpsFrame = fr;
+      if (fps > 5 && fps < 45 && !LITE() && !store.get("liteAsked", false) && !$("ff").classList.contains("on")) {
+        store.set("liteAsked", true);
+        if (confirm(`Le jeu tourne à ${Math.round(fps)} images/s sur cet appareil (60 = fluide). Activer le mode appareil lent ? (sauvegarde d'abord dans le jeu)`)) {
+          settings.lite = true; saveSettings(); location.reload();
+        }
+      }
+    }
     if (r8(O.catchBlocked) === 3 && inBattle) unlock("dupe");
     this.ghostStep(dv, b, now, state, inBattle);
     this.streamer.tick();

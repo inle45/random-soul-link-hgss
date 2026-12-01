@@ -1,3 +1,4 @@
+#include "soul_link.h"
 #include "poke_overlay.h"
 #define _IN_SCRCMD_C
 
@@ -2390,6 +2391,17 @@ BOOL ScrCmd_211(ScriptContext *ctx) {
 BOOL ScrCmd_GetStarterChoice(ScriptContext *ctx) {
     u16 *p_ret = ScriptGetVarPointer(ctx);
     *p_ret = Save_VarsFlags_GetStarter(Save_VarsFlags_Get(ctx->fieldSystem->saveData));
+    // Soul Link: scripts compare with the vanilla starters (rival's team);
+    // report the vanilla species of the slot the randomized starter came from.
+    {
+        static const u16 vanilla[3] = { SPECIES_CHIKORITA, SPECIES_CYNDAQUIL, SPECIES_TOTODILE };
+        for (int i = 0; i < 3; i++) {
+            if (*p_ret == SoulLink_RunStarter(i, vanilla[i])) {
+                *p_ret = vanilla[i];
+                break;
+            }
+        }
+    }
     return FALSE;
 }
 

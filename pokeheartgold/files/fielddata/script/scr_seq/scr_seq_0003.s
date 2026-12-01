@@ -89,6 +89,7 @@ scr_seq_0003_002:
 	HealParty
 	PlaySE SEQ_SE_DP_SELECT
 	ReleaseAll
+	RestartCurrentScript
 	End
 
 _SoulLinkUnusedNurse:

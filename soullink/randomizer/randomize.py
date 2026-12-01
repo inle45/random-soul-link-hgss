@@ -600,13 +600,19 @@ def apply_movesets(dex, data):
     for idx, trainer in enumerate(data["trainers"]):
         boss = trainer["class"] in BOSS_TYPES or trainer["class"] == "TRAINERCLASS_RIVAL" or idx in EASTER_EGG_TRAINERS
         party = trainer["party"]
-        for mon in party:
+        berry_given = False  # at most one berry per team
+        for mon in reversed(party):  # the last (strongest) Pokémon gets it
             num = dex.num(mon["species"])
             if num is None:
                 continue
             mon["moves"] = builder.build(num, mon["level"], boss)
-            if boss:
+            if mon.get("item", "ITEM_NONE").endswith("_BERRY"):
+                if berry_given:
+                    mon["item"] = "ITEM_NONE"
+                berry_given = True
+            if boss and not berry_given:
                 mon["item"] = "ITEM_SITRUS_BERRY" if mon["level"] >= 20 else "ITEM_ORAN_BERRY"
+                berry_given = True
                 mon["difficulty"] = max(mon.get("difficulty", 0), 200)  # ~24 IVs
         has_items = any("item" in m for m in party)
         if has_items:
