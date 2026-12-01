@@ -86,3 +86,24 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+// Installable app (Android: "Add to home screen" with icon, full screen)
+(() => {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  let prompt = null;
+  const buttons = () => ["install", "install-home"].map((id) => document.getElementById(id)).filter(Boolean);
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    prompt = e;
+    buttons().forEach((b) => b.classList.remove("hidden"));
+  });
+  window.addEventListener("appinstalled", () => buttons().forEach((b) => b.classList.add("hidden")));
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("#install, #install-home");
+    if (!b || !prompt) return;
+    prompt.prompt();
+    await prompt.userChoice.catch(() => {});
+    prompt = null;
+    buttons().forEach((x) => x.classList.add("hidden"));
+  });
+})();

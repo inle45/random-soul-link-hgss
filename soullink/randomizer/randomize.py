@@ -450,7 +450,10 @@ END_GAME = {245: (47, 5), 247: (48, 5), 418: (48, 5), 246: (49, 5), 244: (50, 5)
             # a few levels under the level cap of the moment
             263: (23, 4), 267: (23, 4), 270: (23, 4), 271: (38, 4), 288: (38, 4), 289: (38, 4),
             264: (46, 4), 268: (46, 4), 272: (46, 4), 486: (15, 4), 488: (32, 3), 479: (33, 3),
-            487: (37, 3), 478: (38, 3), 485: (39, 3), 706: (37, 3)}
+            487: (37, 3), 478: (38, 3), 485: (39, 3), 706: (37, 3),
+            # gym leader rematches (Saffron Fighting Dojo, after the League): reference ace 70,
+            # the game moves them to the level cap + 3 of the moment
+            **{i: (70, 5) for i in list(range(712, 728)) + [734]}}
 
 
 def tune_end_game(data):

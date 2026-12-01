@@ -528,8 +528,30 @@ BOOL SoulLink_IsCatchBlocked(void) {
     return gSoulLink.catchBlocked != SOULLINK_CATCH_OK;
 }
 
+static BOOL IsLeaderClass(u8 trainerClass) {
+    return (trainerClass >= TRAINERCLASS_LEADER_FALKNER && trainerClass <= TRAINERCLASS_LEADER_CLAIR
+               && trainerClass != 68 && trainerClass != 69 && trainerClass != 71)
+        || trainerClass == TRAINERCLASS_LEADER_BROCK
+        || (trainerClass >= TRAINERCLASS_LEADER_MISTY && trainerClass <= TRAINERCLASS_LEADER_BLAINE)
+        || trainerClass == TRAINERCLASS_LEADER_BLUE;
+}
+
+// Gym leader rematches are built with an ace at this level (65..70): after the
+// League they are moved to the level cap + 3, so they stay a challenge.
+#define SOULLINK_REMATCH_ACE 70
+
+static BOOL GameCleared(void) {
+    SaveData *saveData = SaveData_Get();
+    return saveData != NULL && PlayerProfile_GetGameClearFlag(Save_PlayerData_GetProfile(saveData));
+}
+
 u32 SoulLink_TrainerLevel(u32 level) {
-    switch (sTrainerClass) {
+    if (IsLeaderClass(sTrainerClass) && level >= SOULLINK_REMATCH_ACE - 5 && level <= SOULLINK_REMATCH_ACE && GameCleared()) {
+        level = level + SoulLink_GetLevelCap() + 3 - SOULLINK_REMATCH_ACE;
+        if (level > MAX_LEVEL) {
+            level = MAX_LEVEL;
+        }
+    } else switch (sTrainerClass) {
     case TRAINERCLASS_LEADER_BROCK:
     case TRAINERCLASS_LEADER_MISTY:
     case TRAINERCLASS_LEADER_LT_SURGE:
