@@ -124,6 +124,8 @@ void FieldInput_Update(FieldInput *fieldInput, FieldSystem *fieldSystem, u16 new
     if (PlayerAvatar_CheckRunningShoesLock(FieldSystem_GetPlayerAvatar(fieldSystem))) {
         heldKeys |= PAD_BUTTON_B;
     }
+    // Soul Link: run by default (once the Running Shoes are owned), hold B to walk
+    heldKeys ^= PAD_BUTTON_B;
 
     u32 moveState = PlayerAvatar_GetPlayerMoveState(fieldSystem->playerAvatar);
     u32 avatarMoveState = PlayerAvatar_GetMoveState(fieldSystem->playerAvatar);

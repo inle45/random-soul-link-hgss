@@ -1,3 +1,4 @@
+#include "soul_link.h"
 #include "follow_mon.h"
 
 #include "constants/follow_mon_idx.h"
@@ -1803,6 +1804,9 @@ BOOL FollowMon_GetPermission(FieldSystem *fieldSystem) {
 
 BOOL FollowMon_GetPermissionBySpeciesAndMap(int species, u32 mapNo) {
     BOOL ret;
+    if (gSoulLink.options & SOULLINK_OPT_LITE) { // slow device mode: no walking Pokémon
+        return FALSE;
+    }
     if ((species == SPECIES_DIGLETT || species == SPECIES_DUGTRIO) && !FollowMon_DiglettPermissionCheck(mapNo)) {
         return FALSE;
     }

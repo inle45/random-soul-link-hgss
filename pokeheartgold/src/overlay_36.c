@@ -138,6 +138,7 @@ static void SoulLink_SkipOakSpeech(SaveData *saveData) {
     Options *options = Save_PlayerData_GetOptionsAddr(saveData);
     Options_SetTextSpeed(options, 2);   // fast (= instant text)
     Options_SetBattleStyle(options, 1); // "Set": no free switch after a KO
+    Options_SetBattleScene(options, 1); // battle animations off: much faster battles
 }
 
 BOOL ov36_TitleScreen_NewGame_AppExit(OverlayManager *man, int *state) {

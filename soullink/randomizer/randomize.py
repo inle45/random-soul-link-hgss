@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from movesets import MoveData, MovesetBuilder  # noqa: E402
 import gacha  # noqa: E402
+import learnsets  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -56,10 +57,11 @@ HIDDEN_ITEMS = "src/data/fieldmap/hidden_items.h"   # read only: the items go to
 RUN_BIN = "files/soullink/run.bin"                   # per-run settings read by the game
 SAFARI = "files/arc/safari_enc.narc"
 FIELD_ITEMS = "files/fielddata/script/scr_seq/scr_seq_0141.s"  # item balls on the ground
+LEARNSETS = "files/poketool/personal/wotbl.narc"  # level-up moves
 BUG_CONTEST = "files/data/mushi/mushi_encount.csv"
 
 # Only data files: a new run never changes the code, so run patches stay small.
-MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, RUN_BIN, SAFARI, BUG_CONTEST, FIELD_ITEMS] + gacha.MANAGED_FILES
+MANAGED = [ENCOUNTERS, HEADBUTT, TRAINERS, STARTER_TEXT, RUN_BIN, SAFARI, BUG_CONTEST, FIELD_ITEMS, LEARNSETS] + gacha.MANAGED_FILES
 
 # Hidden items: rare balls and useful stuff (no revives: dead is dead).
 HIDDEN_ITEM_POOL = [
@@ -593,27 +595,56 @@ def randomize_bug_contest(dex, picker):
     path.write_text("\n".join(out))
 
 
-def apply_movesets(dex, data):
+MAT454 = 8  # first trainer (Route 30): kept simple
+MINOR_ITEMS = ["ITEM_ORAN_BERRY", "ITEM_ORAN_BERRY", "ITEM_SITRUS_BERRY", "ITEM_CHERI_BERRY", "ITEM_PECHA_BERRY",
+               "ITEM_QUICK_CLAW", "ITEM_SILK_SCARF", "ITEM_BRIGHTPOWDER", "ITEM_LEFTOVERS"]
+TYPE_ITEMS = {"Normal": "ITEM_SILK_SCARF", "Fighting": "ITEM_BLACK_BELT", "Flying": "ITEM_SHARP_BEAK",
+              "Poison": "ITEM_POISON_BARB", "Ground": "ITEM_SOFT_SAND", "Rock": "ITEM_HARD_STONE",
+              "Bug": "ITEM_SILVERPOWDER", "Ghost": "ITEM_SPELL_TAG", "Steel": "ITEM_METAL_COAT",
+              "Fire": "ITEM_CHARCOAL", "Water": "ITEM_MYSTIC_WATER", "Grass": "ITEM_MIRACLE_SEED",
+              "Electric": "ITEM_MAGNET", "Psychic": "ITEM_TWISTEDSPOON", "Ice": "ITEM_NEVERMELTICE",
+              "Dragon": "ITEM_DRAGON_FANG", "Dark": "ITEM_BLACKGLASSES"}
+
+
+def boss_item(rng, dex, personal, num, level):
+    """A random but sensible held item for a boss Pokémon."""
+    p = personal[num]
+    physical = p["atk"] >= p["spatk"]
+    bulky = (p["hp"] + p["def"] + p["spdef"]) >= (p["atk"] + p["spatk"] + p["speed"])
+    pool = ["ITEM_SITRUS_BERRY", "ITEM_LUM_BERRY", "ITEM_QUICK_CLAW", "ITEM_SCOPE_LENS", "ITEM_KINGS_ROCK",
+            TYPE_ITEMS.get(dex.types[num][0], "ITEM_SILK_SCARF"), TYPE_ITEMS.get(dex.types[num][0], "ITEM_SILK_SCARF"),
+            "ITEM_MUSCLE_BAND" if physical else "ITEM_WISE_GLASSES"]
+    if bulky:
+        pool += ["ITEM_LEFTOVERS", "ITEM_LEFTOVERS"]
+    if "Poison" in dex.types[num]:
+        pool.append("ITEM_BLACK_SLUDGE")
+    if level >= 20:
+        pool += ["ITEM_LIFE_ORB", "ITEM_EXPERT_BELT", "ITEM_FOCUS_SASH", "ITEM_SHELL_BELL",
+                 "ITEM_CHOICE_BAND" if physical else "ITEM_CHOICE_SPECS", "ITEM_CHOICE_SCARF"]
+    return rng.choice(pool)
+
+
+def apply_movesets(dex, data, rng=None):
     """Smart movesets for every trainer; bosses also get items, IVs and better AI."""
+    rng = rng or random.Random(0)
     personal = load_json(PERSONAL)["baseStats"]
     builder = MovesetBuilder(dex, MoveData(GAME), personal)
     for idx, trainer in enumerate(data["trainers"]):
         boss = trainer["class"] in BOSS_TYPES or trainer["class"] == "TRAINERCLASS_RIVAL" or idx in EASTER_EGG_TRAINERS
         party = trainer["party"]
-        berry_given = False  # at most one berry per team
-        for mon in reversed(party):  # the last (strongest) Pokémon gets it
+        for mon in party:
             num = dex.num(mon["species"])
             if num is None:
                 continue
             mon["moves"] = builder.build(num, mon["level"], boss)
-            if mon.get("item", "ITEM_NONE").endswith("_BERRY"):
-                if berry_given:
-                    mon["item"] = "ITEM_NONE"
-                berry_given = True
-            if boss and not berry_given:
-                mon["item"] = "ITEM_SITRUS_BERRY" if mon["level"] >= 20 else "ITEM_ORAN_BERRY"
-                berry_given = True
+            if boss:
                 mon["difficulty"] = max(mon.get("difficulty", 0), 200)  # ~24 IVs
+            if idx == MAT454:
+                mon.pop("item", None)  # the first trainer: no items at all
+            elif boss:
+                mon["item"] = boss_item(rng, dex, personal, num, mon["level"])
+            elif rng.random() < 0.2:
+                mon["item"] = rng.choice(MINOR_ITEMS)
         has_items = any("item" in m for m in party)
         if has_items:
             for m in party:
@@ -655,6 +686,7 @@ def main():
     ap.add_argument("--wild-legendaries", action="store_true", help="easter egg: only legendaries in the wild")
     ap.add_argument("--no-hidden-items", action="store_true", help="keep the original hidden items")
     ap.add_argument("--no-movesets", action="store_true", help="keep default level-up moves for trainers")
+    ap.add_argument("--no-learnsets", action="store_true", help="keep the original level-up moves of every Pokémon")
     ap.add_argument("--no-full-teams", action="store_true", help="keep the original team size of bosses")
     ap.add_argument("--no-easter-eggs", action="store_true", help="keep the original trainer names")
     ap.add_argument("--no-statics", action="store_true", help="keep vanilla static encounters")
@@ -713,9 +745,13 @@ def main():
     if not args.no_hidden_items:
         run["hidden"] = randomize_hidden_items(random.Random(f"{args.seed}/items"))
         summary.append("hidden items: rare balls, held items and one Master Ball")
+    if not args.no_learnsets:
+        learnsets.randomize_learnsets(GAME, dex, MoveData(GAME), load_json(PERSONAL)["baseStats"],
+                                      random.Random(f"{args.seed}/learnsets"), LEARNSETS)
+        summary.append("level-up moves: random (STAB, coverage, split, setup and recovery when it fits)")
     if not args.no_movesets:
         data = load_json(TRAINERS)
-        apply_movesets(dex, data)
+        apply_movesets(dex, data, random.Random(f"{args.seed}/items"))
         save_json(TRAINERS, data)
         summary.append("trainer movesets: smart (bosses: TMs, setup move, berries, high IVs)")
 
