@@ -140,8 +140,8 @@ def main():
     ofs += b"".join(struct.pack("<H", v) for v in ofs_extra)
     trtbl_path.write_bytes(narc_write(tbl))
     trofs_path.write_bytes(narc_write(ofs))
-    msg_path.write_text(json.dumps(msgs, indent=4, ensure_ascii=False) + "\n")
-    tjson_path.write_text(json.dumps(tjson, indent=4, ensure_ascii=False) + "\n")
+    msg_path.write_text(json.dumps(msgs, indent=2, ensure_ascii=False) + "\n")
+    tjson_path.write_text(json.dumps(tjson, indent=2) + "\n")
 
     h = trainers_h.read_text()
     h = re.sub(r"#define LAST_TRAINER_INDEX \d+", f"#define LAST_TRAINER_INDEX {LAST_TRAINER_INDEX}", h)

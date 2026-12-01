@@ -505,23 +505,22 @@ _0948:
 	GoTo _0C17
 
 _09A5:
-	SetOrCopyVar VAR_TEMP_x4002, 436
+	SetOrCopyVar VAR_TEMP_x4002, 63
 	GoTo _09D5
 
 _09B1:
-	SetOrCopyVar VAR_TEMP_x4002, 91
+	SetOrCopyVar VAR_TEMP_x4002, 23
 	GoTo _09D5
 
 _09BD:
-	SetOrCopyVar VAR_TEMP_x4002, 68
+	SetOrCopyVar VAR_TEMP_x4002, 147
 	GoTo _09D5
 
 _09C9:
-	SetOrCopyVar VAR_TEMP_x4002, 472
+	SetOrCopyVar VAR_TEMP_x4002, 27
 	GoTo _09D5
 
 _09D5:
-	GoToIfSet 2368, _SL_mystery_taken
 	GetPartyCount VAR_SPECIAL_x8005
 	Compare VAR_SPECIAL_x8005, 6
 	GoToIfNe _09F3
@@ -549,60 +548,59 @@ _0A2E:
 	GoTo _0948
 
 _0A34:
-	Compare VAR_TEMP_x4002, 436
+	Compare VAR_TEMP_x4002, 63
 	GoToIfNe _0A58
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 200
 	GoToIfLt _0BF1
 	GoTo _0AB1
 
 _0A58:
-	Compare VAR_TEMP_x4002, 91
+	Compare VAR_TEMP_x4002, 23
 	GoToIfNe _0A7C
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 700
 	GoToIfLt _0BF1
 	GoTo _0AB1
 
 _0A7C:
-	Compare VAR_TEMP_x4002, 472
+	Compare VAR_TEMP_x4002, 27
 	GoToIfNe _0AA0
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 700
 	GoToIfLt _0BF1
 	GoTo _0AB1
 
 _0AA0:
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 2100
 	GoToIfLt _0BF1
 _0AB1:
 	NPCMsg msg_0603_T25SP0101_00004
 	PlaySE SEQ_SE_DP_REGI
 	GiveMon VAR_TEMP_x4002, 15, 0, 0, 0, VAR_SPECIAL_RESULT
-	SetFlag 2368
 	BufferPlayersName 0
 	BufferSpeciesName 1, VAR_TEMP_x4002, 0, 0
 	NPCMsg msg_0603_T25SP0101_00008
-	Compare VAR_TEMP_x4002, 436
+	Compare VAR_TEMP_x4002, 63
 	GoToIfNe _0AEB
-	TakeCoins 0
+	TakeCoins 200
 	GoTo _0B1D
 
 _0AEB:
-	Compare VAR_TEMP_x4002, 91
+	Compare VAR_TEMP_x4002, 23
 	GoToIfNe _0B02
-	TakeCoins 0
+	TakeCoins 700
 	GoTo _0B1D
 
 _0B02:
-	Compare VAR_TEMP_x4002, 472
+	Compare VAR_TEMP_x4002, 27
 	GoToIfNe _0B19
-	TakeCoins 0
+	TakeCoins 700
 	GoTo _0B1D
 
 _0B19:
-	TakeCoins 0
+	TakeCoins 2100
 _0B1D:
 	ScrCmd_118 0
 	GetGameVersion VAR_TEMP_x4000
@@ -704,12 +702,4 @@ _0C26:
 	ScriptOverlayCmd 3, 1
 	ReleaseAll
 	End
-	.balign 4, 0
-
-
-_SL_mystery_taken:
-	NPCMsg msg_0603_T25SP0101_00042
-	WaitButton
-	CloseMsg
-	GoTo _0C26
 	.balign 4, 0

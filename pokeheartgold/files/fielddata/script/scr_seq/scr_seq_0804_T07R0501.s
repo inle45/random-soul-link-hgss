@@ -423,19 +423,18 @@ _0814:
 	GoTo _0A43
 
 _0871:
-	SetOrCopyVar VAR_TEMP_x4002, 242
+	SetOrCopyVar VAR_TEMP_x4002, 122
 	GoTo _0895
 
 _087D:
-	SetOrCopyVar VAR_TEMP_x4002, 137
+	SetOrCopyVar VAR_TEMP_x4002, 133
 	GoTo _0895
 
 _0889:
-	SetOrCopyVar VAR_TEMP_x4002, 46
+	SetOrCopyVar VAR_TEMP_x4002, 137
 	GoTo _0895
 
 _0895:
-	GoToIfSet 2369, _SL_mystery_taken
 	GetPartyCount VAR_SPECIAL_x8005
 	Compare VAR_SPECIAL_x8005, 6
 	GoToIfNe _08B3
@@ -454,46 +453,45 @@ _08B3:
 	GoTo _0814
 
 _08D7:
-	Compare VAR_TEMP_x4002, 242
+	Compare VAR_TEMP_x4002, 122
 	GoToIfNe _08FB
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 3333
 	GoToIfLt _0A3A
 	GoTo _0930
 
 _08FB:
-	Compare VAR_TEMP_x4002, 137
+	Compare VAR_TEMP_x4002, 133
 	GoToIfNe _091F
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 6666
 	GoToIfLt _0A3A
 	GoTo _0930
 
 _091F:
 	GetCoinAmount VAR_SPECIAL_x8006
-	Compare VAR_SPECIAL_x8006, 0
+	Compare VAR_SPECIAL_x8006, 9999
 	GoToIfLt _0A3A
 _0930:
 	NPCMsg msg_0509_T07R0501_00013
 	PlaySE SEQ_SE_DP_REGI
 	GiveMon VAR_TEMP_x4002, 15, 0, 0, 0, VAR_SPECIAL_RESULT
-	SetFlag 2369
 	BufferPlayersName 0
 	BufferSpeciesName 1, VAR_TEMP_x4002, 0, 0
 	NPCMsg msg_0509_T07R0501_00017
-	Compare VAR_TEMP_x4002, 242
+	Compare VAR_TEMP_x4002, 122
 	GoToIfNe _096A
-	TakeCoins 0
+	TakeCoins 3333
 	GoTo _0985
 
 _096A:
-	Compare VAR_TEMP_x4002, 137
+	Compare VAR_TEMP_x4002, 133
 	GoToIfNe _0981
-	TakeCoins 0
+	TakeCoins 6666
 	GoTo _0985
 
 _0981:
-	TakeCoins 0
+	TakeCoins 9999
 _0985:
 	ScrCmd_118 0
 	GoTo _0814
@@ -582,12 +580,4 @@ scr_seq_T07R0501_000:
 scr_seq_T07R0501_001:
 	SimpleNPCMsg msg_0509_T07R0501_00001
 	End
-	.balign 4, 0
-
-
-_SL_mystery_taken:
-	NPCMsg msg_0509_T07R0501_00036
-	WaitButton
-	CloseMsg
-	GoTo _0A52
 	.balign 4, 0

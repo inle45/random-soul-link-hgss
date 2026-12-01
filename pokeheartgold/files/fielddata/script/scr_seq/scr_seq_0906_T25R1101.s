@@ -907,19 +907,19 @@ _0F2A:
 	GoTo _11F9
 
 _0F87:
-	SetOrCopyVar VAR_TEMP_x4002, 436
+	SetOrCopyVar VAR_TEMP_x4002, 63
 	GoTo _0FB7
 
 _0F93:
-	SetOrCopyVar VAR_TEMP_x4002, 91
+	SetOrCopyVar VAR_TEMP_x4002, 23
 	GoTo _0FB7
 
 _0F9F:
-	SetOrCopyVar VAR_TEMP_x4002, 68
+	SetOrCopyVar VAR_TEMP_x4002, 147
 	GoTo _0FB7
 
 _0FAB:
-	SetOrCopyVar VAR_TEMP_x4002, 472
+	SetOrCopyVar VAR_TEMP_x4002, 27
 	GoTo _0FB7
 
 _0FB7:
@@ -950,7 +950,7 @@ _1010:
 	GoTo _0F2A
 
 _1016:
-	Compare VAR_TEMP_x4002, 436
+	Compare VAR_TEMP_x4002, 63
 	GoToIfNe _103A
 	GetCoinAmount VAR_SPECIAL_x8006
 	Compare VAR_SPECIAL_x8006, 200
@@ -958,7 +958,7 @@ _1016:
 	GoTo _1093
 
 _103A:
-	Compare VAR_TEMP_x4002, 91
+	Compare VAR_TEMP_x4002, 23
 	GoToIfNe _105E
 	GetCoinAmount VAR_SPECIAL_x8006
 	Compare VAR_SPECIAL_x8006, 700
@@ -966,7 +966,7 @@ _103A:
 	GoTo _1093
 
 _105E:
-	Compare VAR_TEMP_x4002, 472
+	Compare VAR_TEMP_x4002, 27
 	GoToIfNe _1082
 	GetCoinAmount VAR_SPECIAL_x8006
 	Compare VAR_SPECIAL_x8006, 700
@@ -984,19 +984,19 @@ _1093:
 	BufferPlayersName 0
 	BufferSpeciesName 1, VAR_TEMP_x4002, 0, 0
 	NPCMsg msg_0599_T25R1101_00015
-	Compare VAR_TEMP_x4002, 436
+	Compare VAR_TEMP_x4002, 63
 	GoToIfNe _10CD
 	TakeCoins 200
 	GoTo _10FF
 
 _10CD:
-	Compare VAR_TEMP_x4002, 91
+	Compare VAR_TEMP_x4002, 23
 	GoToIfNe _10E4
 	TakeCoins 700
 	GoTo _10FF
 
 _10E4:
-	Compare VAR_TEMP_x4002, 472
+	Compare VAR_TEMP_x4002, 27
 	GoToIfNe _10FB
 	TakeCoins 700
 	GoTo _10FF

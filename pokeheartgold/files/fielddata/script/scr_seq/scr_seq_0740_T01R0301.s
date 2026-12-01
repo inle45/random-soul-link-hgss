@@ -510,15 +510,15 @@ _0663:
 	ApplyMovement obj_T01R0301_ookido, _09BC
 _066B:
 	WaitMovement
-	DrawPokemonPicFromSpecies SPECIES_ARIADOS, 0
-	PlayCry SPECIES_ARIADOS, 0
+	DrawPokemonPicFromSpecies SPECIES_BULBASAUR, 0
+	PlayCry SPECIES_BULBASAUR, 0
 	NPCMsg msg_0451_T01R0301_00045
 	WaitCry
 	TouchscreenMenuHide
 	GetMenuChoice VAR_SPECIAL_RESULT
 	Compare VAR_SPECIAL_RESULT, 1
 	GoToIfEq _096C
-	SetVar VAR_SPECIAL_x8004, 168
+	SetVar VAR_SPECIAL_x8004, 1
 	SetVar VAR_SPECIAL_x8006, 3
 	Call _0801
 	End
@@ -547,15 +547,15 @@ _0711:
 	ApplyMovement obj_T01R0301_ookido, _09BC
 _0719:
 	WaitMovement
-	DrawPokemonPicFromSpecies SPECIES_CHATOT, 0
-	PlayCry SPECIES_CHATOT, 0
+	DrawPokemonPicFromSpecies SPECIES_SQUIRTLE, 0
+	PlayCry SPECIES_SQUIRTLE, 0
 	NPCMsg msg_0451_T01R0301_00044
 	WaitCry
 	TouchscreenMenuHide
 	GetMenuChoice VAR_SPECIAL_RESULT
 	Compare VAR_SPECIAL_RESULT, 1
 	GoToIfEq _096C
-	SetVar VAR_SPECIAL_x8004, 441
+	SetVar VAR_SPECIAL_x8004, 7
 	SetVar VAR_SPECIAL_x8006, 4
 	Call _0801
 	End
@@ -584,15 +584,15 @@ _07BF:
 	ApplyMovement obj_T01R0301_ookido, _09BC
 _07C7:
 	WaitMovement
-	DrawPokemonPicFromSpecies SPECIES_LAPRAS, 0
-	PlayCry SPECIES_LAPRAS, 0
+	DrawPokemonPicFromSpecies SPECIES_CHARMANDER, 0
+	PlayCry SPECIES_CHARMANDER, 0
 	NPCMsg msg_0451_T01R0301_00043
 	WaitCry
 	TouchscreenMenuHide
 	GetMenuChoice VAR_SPECIAL_RESULT
 	Compare VAR_SPECIAL_RESULT, 1
 	GoToIfEq _096C
-	SetVar VAR_SPECIAL_x8004, 131
+	SetVar VAR_SPECIAL_x8004, 4
 	SetVar VAR_SPECIAL_x8006, 5
 	Call _0801
 	End
