@@ -387,7 +387,7 @@ const TRADE = { slot: 0x15c, result: 0x15d, out: 0x160, in: 0x24c, size: 0xec, m
 const OPT_NO_ZONE_RULE = 1, OPT_ALWAYS_SHINY = 2;
 const F_DEAD = 1, F_EGG = 2, F_BONUS = 4; // party flags
 const linkOf = (m) => (m.link !== undefined && m.link !== 0 ? m.link : m.metLoc);
-const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5, ghost: 6, bury: 7 };
+const CMD = { heal: 1, pc: 2, relearn: 3, tradeExport: 4, tradeImport: 5, ghost: 6, bury: 7, save: 8 };
 
 // current run (shared by both players through the cloud).
 // roms: pool entry (docs/patches/manifest.json "pool") used by each player.
@@ -609,7 +609,9 @@ class SoulLink {
       if (bytes.length === CAUGHT.size) new Uint8Array(dv.buffer, b + CAUGHT.partner, CAUGHT.size).set(bytes);
     }
     const done = r8(O.commandDone);
-    if (this.lastCommandDone !== null && done !== this.lastCommandDone) toast("C’est fait ✔︎");
+    if (this.lastCommandDone !== null && done !== this.lastCommandDone) {
+      if (this.silentCommand) { this.silentCommand = false; $("bar-cap").textContent = "💾"; } else toast("C’est fait ✔︎");
+    }
     this.lastCommandDone = done;
 
     // run lost: every Pokémon of the party is dead
@@ -668,6 +670,13 @@ class SoulLink {
           settings.lite = true; saveSettings(); location.reload();
         }
       }
+    }
+    // auto-save: every 3 minutes while walking around (never during a battle or a script)
+    if (!this.lastAutoSave) this.lastAutoSave = now;
+    if (state.visible && !inBattle && !this.trade && r8(O.command) === 0 && !this.pendingCommand && now - this.lastAutoSave > 180000) {
+      this.lastAutoSave = now;
+      this.pendingCommand = CMD.save;
+      this.silentCommand = true;
     }
     if (r8(O.catchBlocked) === 3 && inBattle) unlock("dupe");
     this.ghostStep(dv, b, now, state, inBattle);
@@ -739,7 +748,7 @@ class SoulLink {
     } else if (m.t === "newRun") {
       toast(`${m.from} lance la ${m.run} : nouvelle randomisation…`);
       if (m.info && m.info.id) store.set("run", m.info); // without the cloud (local tests)
-      setTimeout(() => location.reload(), 1500);
+      setTimeout(() => { sessionStorage.setItem("sl_fresh", "1"); location.reload(); }, 1500);
     } else if (m.t === "death") {
       this.net.send({ t: "ack", from: this.me, id: m.id });
       if (this.processedDeaths.includes(m.id)) return;
@@ -1672,7 +1681,7 @@ class CloudSync {
       const meta = await this.rpc("sl_meta");
       if (meta && meta.run_id && meta.run_id !== RUN.id) {
         toast(`Nouvelle run lancée par ${soul ? soul.partnerName : "ton partenaire"} : chargement…`);
-        setTimeout(() => location.reload(), 1500);
+        setTimeout(() => { sessionStorage.setItem("sl_fresh", "1"); location.reload(); }, 1500);
       }
     } catch (e) { /* offline */ }
   }
@@ -1775,7 +1784,7 @@ async function commitNewRun(next) {
   RUN = next;
   store.set("run", RUN);
   if (soul) soul.net.send({ t: "newRun", from: soul.me, run: "Run " + next.id, info: next });
-  setTimeout(() => location.reload(), 800);
+  setTimeout(() => { sessionStorage.setItem("sl_fresh", "1"); location.reload(); }, 800);
 }
 
 function startEmulator(blob, player) {
@@ -1828,7 +1837,22 @@ function startEmulator(blob, player) {
   setInterval(() => soul.updateBar(soul.myState), 1000);
 }
 
+// Bump to wipe everything local (runs, achievements, cached ROMs) on every device.
+const DATA_EPOCH = 2;
+async function freshStart(full) {
+  try { await idbPut("base", null); } catch (e) { /* ignore */ }
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) { /* ignore */ }
+  if (full) {
+    const keep = ["sl_player", "sl_settings"];
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith("sl_") && !keep.includes(k) && !/_pin$/.test(k)) localStorage.removeItem(k);
+    }
+  }
+}
+
 async function boot() {
+  if (store.get("epoch", 0) !== DATA_EPOCH) { await freshStart(true); store.set("epoch", DATA_EPOCH); }
+  if (sessionStorage.getItem("sl_fresh")) { sessionStorage.removeItem("sl_fresh"); await freshStart(false); }
   try {
     manifest = await (await fetch("patches/manifest.json", { cache: "no-store" })).json();
     GD = await (await fetch("data/gamedata.json")).json();

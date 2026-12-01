@@ -110,6 +110,7 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_CMD_TRADE_EXPORT 4 // copy party[tradeSlot] to tradeOut
 #define SOULLINK_CMD_TRADE_IMPORT 5 // replace party[tradeSlot] with tradeIn (becomes the player's own)
 #define SOULLINK_CMD_GHOST        6 // battle the partner's ghost team (ghostIn)
+#define SOULLINK_CMD_SAVE         8 // save the game (auto-save from the web page)
 #define SOULLINK_CMD_BURY         7 // move the dead Pokémon of the party to the last PC box ("Graveyard")
 
 #define SOULLINK_MON_SIZE 0xEC // sizeof(Pokemon)

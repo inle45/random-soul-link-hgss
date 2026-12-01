@@ -7185,9 +7185,9 @@ static u32 BattleSystem_CalculateBallShakes(BattleSystem *bsys, BattleContext *c
         // Soul Link: x1.5 catch rate, at least 45 (a starter-like rate), so strong
         // Pokémon stay catchable early without being free.
         if (!(gSoulLink.options & SOULLINK_OPT_HARD_CATCH)) {
-            catchRate = catchRate * 3 / 2;
-            if (catchRate < 45) {
-                catchRate = 45;
+            catchRate = catchRate * 2; // Soul Link: x2, at least 60
+            if (catchRate < 60) {
+                catchRate = 60;
             }
         }
         if (catchRate > 255) {

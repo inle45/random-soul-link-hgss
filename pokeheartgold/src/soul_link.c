@@ -27,6 +27,7 @@
 #include "use_item_on_mon.h"
 #include "filesystem.h"
 #include "pm_string.h"
+#include "overlay_01.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
 // script can find the block before the overworld is even loaded.
@@ -601,6 +602,9 @@ static void RunCommand(FieldSystem *fieldSystem, Party *party) {
         break;
     case SOULLINK_CMD_HEAL:
         HealParty(party);
+        break;
+    case SOULLINK_CMD_SAVE:
+        Field_SaveGameNormal(fieldSystem);
         break;
     case SOULLINK_CMD_BURY:
         BuryDead(fieldSystem->saveData, party);
