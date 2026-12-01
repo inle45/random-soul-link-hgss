@@ -7176,6 +7176,10 @@ static u32 BattleSystem_CalculateBallShakes(BattleSystem *bsys, BattleContext *c
     if (SoulLink_IsCatchBlocked()) {
         return 0;
     }
+    // Soul Link: the first routes (before the 2nd badge) - every allowed catch succeeds
+    if (!(gSoulLink.options & SOULLINK_OPT_HARD_CATCH) && gSoulLink.badges < 2) {
+        return BALL_SHAKE_MAX;
+    }
     if (ctx->itemTemp == ITEM_SAFARI_BALL) {
         s32 normalCatchRate = GetMonBaseStat(ctx->battleMons[ctx->battlerIdTarget].species, BASE_CATCH_RATE);
         // Adjust the catch rate in the safari zone by the pokemon's caution level.

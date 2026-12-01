@@ -1,0 +1,82 @@
+# Prépare la prochaine run à l'avance : le site n'a qu'une run à la fois (celle
+# en cours) plus la suivante, prête pour la prochaine relance.
+# Toutes les 30 min : si la run suivante n'existe pas encore, elle est fabriquée
+# (~15 min) et publiée ; les anciennes runs sont retirées du site.
+name: Prochaine run
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: next-run
+  cancel-in-progress: false
+
+jobs:
+  next:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Faut-il une nouvelle run ?
+        id: need
+        run: |
+          CURRENT=$(curl -s -X POST "https://rdjtdxsdexgfudtrjazl.supabase.co/rest/v1/rpc/sl_current_roms" \
+            -H "apikey: sb_publishable_bCTpefhPHUNxm6tF_xcqQw_j1sltsTd" -H "Content-Type: application/json" -d '{}' \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); print(max([int(v) for v in d.values()] or [0]))")
+          echo "run en cours : $CURRENT"
+          NEED=$(python3 -c "import json; m=json.load(open('docs/patches/manifest.json')); print('no' if any(e['id'] > $CURRENT for e in m['pool']) else 'yes')")
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "need=$NEED" >> "$GITHUB_OUTPUT"
+          echo "nouvelle run nécessaire : $NEED"
+
+      - name: Dépendances
+        if: steps.need.outputs.need == 'yes'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bison flex g++ gcc-arm-none-eabi binutils-arm-none-eabi ninja-build \
+            pkg-config xz-utils nasm libc6:i386 libpng-dev libpugixml-dev python3
+
+      - name: ROM d'origine en cache
+        if: steps.need.outputs.need == 'yes'
+        id: vanilla
+        uses: actions/cache@v4
+        with:
+          path: /tmp/vanilla.nds
+          key: vanilla-hg-4c96cca
+
+      - name: ROM d'origine (compilée depuis la décompilation, jamais publiée)
+        if: steps.need.outputs.need == 'yes' && steps.vanilla.outputs.cache-hit != 'true'
+        run: |
+          git worktree add /tmp/vanilla 4c96cca
+          cd /tmp/vanilla/pokeheartgold && make -j"$(nproc)" > /tmp/vanilla.log 2>&1 || (tail -50 /tmp/vanilla.log; exit 1)
+          sha1sum build/heartgold.us/pokeheartgold.us.nds | grep 4fcded0e2713dc03929845de631d0932ea2b5a37
+          cp build/heartgold.us/pokeheartgold.us.nds /tmp/vanilla.nds
+
+      - name: Fabriquer la run suivante
+        if: steps.need.outputs.need == 'yes'
+        run: |
+          python3 soullink/tools/build_pool.py /tmp/vanilla.nds --fix --count 1
+          # une seule run à la fois : on retire les runs antérieures à la run en cours
+          python3 soullink/tools/prune_pool.py ${{ steps.need.outputs.current }}
+
+      - name: Publier
+        if: steps.need.outputs.need == 'yes'
+        run: |
+          git config user.name "soullink-bot"
+          git config user.email "soullink-bot@users.noreply.github.com"
+          git add -A docs/patches
+          git commit -m "Prochaine run prête" || exit 0
+          for i in 1 2 3 4; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 10))
+          done
+          exit 1

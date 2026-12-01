@@ -1202,7 +1202,6 @@ const LEGENDS = new Set([144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251, 
 const EVENTS = [
   { id: "normal", icon: "🎮", label: "Run normale", desc: "Aucune surprise. Juste vous et la mort." },
   { id: "shiny", icon: "✨", label: "Tout shiny", desc: "Tous les Pokémon sauvages sont shiny." },
-  { id: "legend", icon: "🐉", label: "Légendaires partout", desc: "Il n’y a que des légendaires dans la nature." },
   { id: "tough", icon: "💪", label: "Dresseurs costauds", desc: "Les dresseurs ont +10 % de niveaux." },
   { id: "brutal", icon: "😡", label: "Dresseurs enragés", desc: "Les dresseurs ont +20 % de niveaux." },
   { id: "lowcap", icon: "⬇️", label: "Niveau max −3", desc: "Le niveau maximum est 3 niveaux plus bas." },
@@ -1737,17 +1736,11 @@ function nextRun() {
     if (g && g.run === RUN.id && g.mapsec != null && g.count) ghosts[p] = g;
   });
   if (Object.keys(ghosts).length) event.ghosts = ghosts;
-  // a pool run never played yet (remembered on this device), else any other than the current one
-  const pool = manifest.pool;
-  const wantLegend = event.ids.includes("legend");
-  const current = Object.values(RUN.roms || {});
-  const played = new Set(store.get("playedPool", []).concat(current));
-  const kind = (list) => list.filter((e) => (!!e.label) === wantLegend);
-  const fresh = pool.filter((e) => !played.has(e.id));
-  const others = pool.filter((e) => !current.includes(e.id));
-  const cands = kind(fresh).length ? kind(fresh) : fresh.length ? fresh : kind(others).length ? kind(others) : others.length ? others : pool;
-  const pick = cands[Math.floor(Math.random() * cands.length)];
-  store.set("playedPool", [...played, pick.id]);
+  // one run at a time: always the next run built after the current one (never one already played);
+  // a GitHub job keeps one ready in advance
+  const current = Math.max(0, ...Object.values(RUN.roms || {}));
+  const pick = manifest.pool.filter((e) => e.id > current).sort((a, b) => a.id - b.id)[0];
+  if (!pick) return null;
   const roms = {};
   manifest.players.forEach((p) => { roms[p] = pick.id; }); // one run, one pack per player
   return { id: RUN.id + 1, shiny: event.ids.includes("shiny"), same, roms, event };
@@ -1757,7 +1750,9 @@ let PENDING = null; // reset waiting for the 10 s countdown
 
 async function startNewRun() {
   if (PENDING) return;
+  try { manifest = await (await fetch("patches/manifest.json", { cache: "no-store" })).json(); } catch (e) { /* offline: keep */ }
   const next = nextRun();
+  if (!next) return toast("La prochaine run est encore en fabrication (environ 15 min après la dernière relance). Réessaie un peu plus tard.", true);
   if (!confirm(`Lancer la run ${next.id} pour vous deux ? `
     + "La run actuelle sera terminée (elle reste dans l’historique). Vous aurez 10 secondes pour annuler.")) return;
   if (soul && !soul.graves.length) unlock("quitter");
@@ -1850,10 +1845,13 @@ function startEmulator(blob, player) {
     }
     let ff = false;
     const gm = emu.gameManager;
-    try { gm.setFastForwardRatio(3); } catch (e) { /* older core */ }
+    // fast forward: no speed limit (0) and fewer frames drawn, the screen is what limits phones
+    try { gm.setFastForwardRatio(0); } catch (e) { /* older core */ }
+    const normalSkip = LITE() ? String(Math.max(2, Number(settings.frameskip) || 0)) : settings.frameskip;
     $("ff").onclick = () => {
       ff = !ff;
       gm.toggleFastForward(ff ? 1 : 0);
+      try { gm.setVariable("desmume_frameskip", ff ? "6" : normalSkip); } catch (e) { /* option missing */ }
       $("ff").classList.toggle("on", ff);
     };
     setInterval(() => { try { soul.tick(); } catch (e) { console.error(e); } }, LITE() ? 1000 : 250);

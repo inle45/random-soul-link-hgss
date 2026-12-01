@@ -5,15 +5,7 @@
   ],
   "pool": {
     "seedPrefix": "soullink-r",
-    "variants": [
-      {
-        "every": 7,
-        "label": "Légendaires partout !",
-        "args": [
-          "--wild-legendaries"
-        ]
-      }
-    ],
+    "variants": [],
     "args": [
       "--wild-fully-random"
     ]

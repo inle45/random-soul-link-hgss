@@ -1,5 +1,5 @@
 {
- "version": "1796121934",
+ "version": "1796123708",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,54 +8,10 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "da7f4771131f",
+  "version": "af306603d1ac",
   "runBinId": 512
  },
  "pool": [
-  {
-   "id": 110,
-   "pack": "pool/run110-inle.slpk",
-   "packs": {
-    "Inle": "pool/run110-inle.slpk",
-    "Louis": "pool/run110-louis.slpk"
-   },
-   "seed": "soullink-r-110",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Dusclops",
-     "Chingling",
-     "Combusken"
-    ],
-    "Louis": [
-     "Cherubi",
-     "Gabite",
-     "Lileep"
-    ]
-   }
-  },
-  {
-   "id": 111,
-   "pack": "pool/run111-inle.slpk",
-   "packs": {
-    "Inle": "pool/run111-inle.slpk",
-    "Louis": "pool/run111-louis.slpk"
-   },
-   "seed": "soullink-r-111",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Swalot",
-     "Blaziken",
-     "Phanpy"
-    ],
-    "Louis": [
-     "Froslass",
-     "Beautifly",
-     "Cranidos"
-    ]
-   }
-  },
   {
    "id": 112,
    "pack": "pool/run112-inle.slpk",
@@ -64,7 +20,7 @@
     "Louis": "pool/run112-louis.slpk"
    },
    "seed": "soullink-r-112",
-   "label": "Légendaires partout !",
+   "label": "",
    "starters": {
     "Inle": [
      "Crobat",
@@ -75,6 +31,28 @@
      "Buizel",
      "Togekiss",
      "Koffing"
+    ]
+   }
+  },
+  {
+   "id": 113,
+   "pack": "pool/run113-inle.slpk",
+   "packs": {
+    "Inle": "pool/run113-inle.slpk",
+    "Louis": "pool/run113-louis.slpk"
+   },
+   "seed": "soullink-r-113",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Combee",
+     "Chimchar",
+     "Rattata"
+    ],
+    "Louis": [
+     "Claydol",
+     "Drowzee",
+     "Lopunny"
     ]
    }
   }
