@@ -1,5 +1,5 @@
 {
- "version": "1796083371",
+ "version": "1796084743",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,73 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "648a66f67151",
+  "version": "756ef569b508",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 50,
-   "pack": "pool/run50-inle.slpk",
+   "id": 60,
+   "pack": "pool/run60-inle.slpk",
    "packs": {
-    "Inle": "pool/run50-inle.slpk",
-    "Louis": "pool/run50-louis.slpk"
+    "Inle": "pool/run60-inle.slpk",
+    "Louis": "pool/run60-louis.slpk"
    },
-   "seed": "soullink-r-50",
+   "seed": "soullink-r-60",
    "label": "",
    "starters": {
     "Inle": [
-     "Drapion",
-     "Linoone",
-     "Lotad"
-    ],
-    "Louis": [
-     "Sealeo",
-     "Mime jr.",
-     "Charmeleon"
-    ]
-   }
-  },
-  {
-   "id": 51,
-   "pack": "pool/run51-inle.slpk",
-   "packs": {
-    "Inle": "pool/run51-inle.slpk",
-    "Louis": "pool/run51-louis.slpk"
-   },
-   "seed": "soullink-r-51",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Vulpix",
-     "Golem",
-     "Spoink"
-    ],
-    "Louis": [
-     "Murkrow",
+     "Diglett",
      "Kadabra",
-     "Dewgong"
-    ]
-   }
-  },
-  {
-   "id": 52,
-   "pack": "pool/run52-inle.slpk",
-   "packs": {
-    "Inle": "pool/run52-inle.slpk",
-    "Louis": "pool/run52-louis.slpk"
-   },
-   "seed": "soullink-r-52",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Mr. mime",
-     "Froslass",
-     "Trapinch"
+     "Rattata"
     ],
     "Louis": [
-     "Probopass",
-     "Pidgeot",
-     "Ludicolo"
+     "Octillery",
+     "Happiny",
+     "Nidoking"
     ]
    }
   }
