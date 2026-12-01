@@ -1,5 +1,5 @@
 {
- "version": "1796085736",
+ "version": "1796085918",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,6 +31,50 @@
      "Dugtrio",
      "Marill",
      "Burmy"
+    ]
+   }
+  },
+  {
+   "id": 101,
+   "pack": "pool/run101-inle.slpk",
+   "packs": {
+    "Inle": "pool/run101-inle.slpk",
+    "Louis": "pool/run101-louis.slpk"
+   },
+   "seed": "soullink-r-101",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Heracross",
+     "Rampardos",
+     "Dunsparce"
+    ],
+    "Louis": [
+     "Nidoran♂",
+     "Mamoswine",
+     "Swampert"
+    ]
+   }
+  },
+  {
+   "id": 102,
+   "pack": "pool/run102-inle.slpk",
+   "packs": {
+    "Inle": "pool/run102-inle.slpk",
+    "Louis": "pool/run102-louis.slpk"
+   },
+   "seed": "soullink-r-102",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Honchkrow",
+     "Zubat",
+     "Medicham"
+    ],
+    "Louis": [
+     "Shellder",
+     "Hippowdon",
+     "Golem"
     ]
    }
   }
