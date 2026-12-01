@@ -1,5 +1,5 @@
 {
- "version": "1796086693",
+ "version": "1796086877",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -31,6 +31,50 @@
      "Cherubi",
      "Gabite",
      "Lileep"
+    ]
+   }
+  },
+  {
+   "id": 111,
+   "pack": "pool/run111-inle.slpk",
+   "packs": {
+    "Inle": "pool/run111-inle.slpk",
+    "Louis": "pool/run111-louis.slpk"
+   },
+   "seed": "soullink-r-111",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Swalot",
+     "Blaziken",
+     "Phanpy"
+    ],
+    "Louis": [
+     "Froslass",
+     "Beautifly",
+     "Cranidos"
+    ]
+   }
+  },
+  {
+   "id": 112,
+   "pack": "pool/run112-inle.slpk",
+   "packs": {
+    "Inle": "pool/run112-inle.slpk",
+    "Louis": "pool/run112-louis.slpk"
+   },
+   "seed": "soullink-r-112",
+   "label": "Légendaires partout !",
+   "starters": {
+    "Inle": [
+     "Crobat",
+     "Dragonair",
+     "Teddiursa"
+    ],
+    "Louis": [
+     "Buizel",
+     "Togekiss",
+     "Koffing"
     ]
    }
   }
