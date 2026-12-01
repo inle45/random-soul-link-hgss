@@ -1,5 +1,5 @@
 {
- "version": "1796084924",
+ "version": "1796085202",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -8,73 +8,29 @@
  ],
  "base": {
   "patch": "base.bps",
-  "version": "756ef569b508",
+  "version": "5d2cf738ab3f",
   "runBinId": 512
  },
  "pool": [
   {
-   "id": 60,
-   "pack": "pool/run60-inle.slpk",
+   "id": 70,
+   "pack": "pool/run70-inle.slpk",
    "packs": {
-    "Inle": "pool/run60-inle.slpk",
-    "Louis": "pool/run60-louis.slpk"
+    "Inle": "pool/run70-inle.slpk",
+    "Louis": "pool/run70-louis.slpk"
    },
-   "seed": "soullink-r-60",
-   "label": "",
+   "seed": "soullink-r-70",
+   "label": "Légendaires partout !",
    "starters": {
     "Inle": [
-     "Diglett",
-     "Kadabra",
-     "Rattata"
+     "Surskit",
+     "Steelix",
+     "Budew"
     ],
     "Louis": [
-     "Octillery",
-     "Happiny",
-     "Nidoking"
-    ]
-   }
-  },
-  {
-   "id": 61,
-   "pack": "pool/run61-inle.slpk",
-   "packs": {
-    "Inle": "pool/run61-inle.slpk",
-    "Louis": "pool/run61-louis.slpk"
-   },
-   "seed": "soullink-r-61",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Ariados",
-     "Finneon",
-     "Skitty"
-    ],
-    "Louis": [
-     "Chinchou",
-     "Nincada",
-     "Castform"
-    ]
-   }
-  },
-  {
-   "id": 62,
-   "pack": "pool/run62-inle.slpk",
-   "packs": {
-    "Inle": "pool/run62-inle.slpk",
-    "Louis": "pool/run62-louis.slpk"
-   },
-   "seed": "soullink-r-62",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Phanpy",
-     "Seaking",
-     "Misdreavus"
-    ],
-    "Louis": [
-     "Cacturne",
-     "Altaria",
-     "Luxio"
+     "Anorith",
+     "Stunky",
+     "Barboach"
     ]
    }
   }
