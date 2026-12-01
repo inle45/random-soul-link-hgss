@@ -26,6 +26,16 @@ const CORS = {
 };
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const now = () => Date.now();
+// Anthropic key: Edge Function secret, else Supabase Vault (secret "anthropic_api_key")
+let KEY_CACHE: { key: string | null; at: number } = { key: null, at: 0 };
+async function anthropicKey(): Promise<string | null> {
+  const env = Deno.env.get("ANTHROPIC_API_KEY");
+  if (env) return env;
+  if (now() - KEY_CACHE.at < 60_000) return KEY_CACHE.key;
+  const { data } = await db.rpc("sl_gm_anthropic_key");
+  KEY_CACHE = { key: typeof data === "string" && data ? data.trim() : null, at: now() };
+  return KEY_CACHE.key;
+}
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -306,7 +316,7 @@ function pokemonInfo(q: string) {
 }
 
 async function runClaude(run: number, ctx: Ctx, trigger: string, note: string, screen: string | null, by: string) {
-  const client = new Anthropic();
+  const client = new Anthropic({ apiKey: (await anthropicKey())! });
   const created: number[] = [];
   const intro = `Déclencheur : ${trigger}${note ? ` — ${note}` : ""}. Demandé par ${by}. Observe, puis propose.`;
   const content: any[] = [];
@@ -410,7 +420,7 @@ Deno.serve(async (req) => {
     await checkPin(name, String(pin || ""));
 
     if (op === "config") {
-      return json({ ai: !!Deno.env.get("ANTHROPIC_API_KEY"), model: MODEL, run });
+      return json({ ai: !!(await anthropicKey()), model: MODEL, run });
     }
     if (op === "observe") {
       const obs = body.obs || {};
@@ -425,7 +435,7 @@ Deno.serve(async (req) => {
       const ids = (events || []).map((e: any) => e.id);
       const { data: logs } = await db.from("sl_gm_log").select("*").in("event_id", ids.length ? ids : [-1]).order("id", { ascending: false }).limit(40);
       const seen = Object.fromEntries(Object.entries(ctx.obs).map(([p, o]) => [p, o.ageSeconds]));
-      return json({ run, events, logs, seen, ai: !!Deno.env.get("ANTHROPIC_API_KEY") });
+      return json({ run, events, logs, seen, ai: !!(await anthropicKey()) });
     }
     if (op === "propose") {
       const ctx = await loadCtx(run);
@@ -441,7 +451,7 @@ Deno.serve(async (req) => {
         const id = await storeEvent(run, ev, "test", trigger);
         return json({ ok: true, mode: "test", ids: [id] });
       }
-      const useAi = body.mode !== "rules" && !!Deno.env.get("ANTHROPIC_API_KEY");
+      const useAi = body.mode !== "rules" && !!(await anthropicKey());
       if (useAi) {
         const screen = typeof body.screen === "string" && body.screen.length < 400_000 ? body.screen : null;
         const ids = await runClaude(run, ctx, trigger, String(body.note || "").slice(0, 300), screen, name);
