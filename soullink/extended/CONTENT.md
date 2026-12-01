@@ -41,3 +41,16 @@ comme celles des autres dresseurs ; seuls les niveaux sont fixés.
 | `gift_collector` | Événement lié aux captures | Partout | ≥ 10 Pokémon capturés | 1 Œuf Chance |
 
 « Nuit » = soir, nuit ou fin de nuit selon l'horloge du jeu.
+
+## État des tests (1er décembre 2026, émulateur du site, version de test locale)
+
+| Élément | État |
+|---|---|
+| Boss Armand caché sans badge / visible avec 1 badge / caché en mode Classique | testé, OK |
+| Combat contre Armand en lui parlant, récompense + message sur le site | testé, OK |
+| Armand qui repère le joueur à distance | non vérifié : arrivé par l'ouest (passage surélevé), il ne l'a pas vu |
+| Phase 1 légendaire (Route 32), mode Légendaire, ≥ 5 captures | testé, OK (combat lancé, message affiché) |
+| Phase 2 légendaire (Route 36) après la phase 1 | testé, OK (Électhor pour cette run) |
+| Condition « nuit » sans le mode Légendaire | non testé |
+| Cadeaux (morts, 10 captures) | non testés en jeu (le test ne pouvait pas dépasser 6 Pokémon) |
+| Choix du mode dans Réglages, transmis à l'autre joueur | code écrit, non testé à deux |
