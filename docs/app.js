@@ -158,6 +158,19 @@ function applyBps(source, patch) {
   return out;
 }
 
+// Number of times the game saved (footer of the general save block, the most
+// recent of its two copies); 0 = no valid save in this file.
+function saveCount(u8) {
+  if (!u8 || u8.length < 0x50000) return 0;
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let best = 0;
+  for (const base of [0, 0x40000]) {
+    const f = base + 0xf620;
+    if (dv.getUint32(f, true) === 0x20060623 && dv.getUint32(f - 4, true) === 63016) best = Math.max(best, dv.getUint32(f - 8, true));
+  }
+  return best;
+}
+
 // CRC-32 (zlib), to check that a run pack matches the base ROM files
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -1647,7 +1660,14 @@ class CloudSync {
     const path = gm.getSaveFilePath();
     const local = gm.FS.analyzePath(path).exists ? gm.FS.readFile(path) : null;
     const synced = this.store.get("saveSynced", 0);
-    if (this.cloud && this.cloud.save_b64 && this.cloud.save_run === RUN.id && this.cloud.save_updated > synced) {
+    // a damaged or older save on this device never wins over a good cloud save of the same run
+    let cloudBetter = false;
+    if (this.cloud && this.cloud.save_b64 && this.cloud.save_run === RUN.id && local) {
+      const c = saveCount(b64ToU8(this.cloud.save_b64)), l = saveCount(local);
+      cloudBetter = c > 0 && l < c;
+      if (cloudBetter) console.warn("save on this device", l, "< cloud", c, ": restoring the cloud save");
+    }
+    if (this.cloud && this.cloud.save_b64 && this.cloud.save_run === RUN.id && (this.cloud.save_updated > synced || cloudBetter)) {
       const bytes = b64ToU8(this.cloud.save_b64);
       const dir = path.substring(0, path.lastIndexOf("/"));
       try { gm.FS.mkdirTree ? gm.FS.mkdirTree(dir) : gm.FS.mkdir(dir); } catch (e) { /* exists */ }
@@ -1664,10 +1684,21 @@ class CloudSync {
   }
   async pushSave(bytes) {
     const now = Date.now();
+    // never send a damaged save, nor one older than the last one sent for this run
+    const count = saveCount(bytes);
+    const last = this.store.get("saveCount", null);
+    if (!count || (last && last.run === RUN.id && count < last.count)) {
+      if (!this.warnedBadSave) {
+        this.warnedBadSave = true;
+        toast(count ? "Sauvegarde plus ancienne que celle du cloud : pas envoyée (la bonne est gardée)." : "Sauvegarde illisible : pas envoyée, la dernière bonne reste dans le cloud.", true);
+      }
+      return;
+    }
     try {
       if (await this.rpc("sl_put_save", { p_save: u8ToB64(bytes), p_time: now, p_run: RUN.id })) {
         this.store.set("saveSynced", now);
         this.store.set("saveHash", hashU8(bytes));
+        this.store.set("saveCount", { run: RUN.id, count });
         this.status = "sauvegardé à " + new Date(now).toLocaleTimeString();
       }
     } catch (e) {
@@ -1824,6 +1855,10 @@ function startEmulator(blob, player) {
   window.EJS_startButtonName = "Jouer";
   window.EJS_DEBUG_XX = true;
   window.EJS_color = "#f2c14e";
+  // emulator menu: only harmless buttons (Exit/Restart/load .sav could wipe the game)
+  window.EJS_Buttons = { exitEmulation: false, restart: false, saveSavFiles: false, loadSavFiles: false, saveState: false,
+    loadState: false, quickSave: false, quickLoad: false, cacheManager: false, netplay: false, cheat: false, gamepad: false,
+    settings: false, contextMenu: false, screenRecord: false, screenshot: false, diskButton: false, playPause: false };
   window.EJS_defaultOptions = { "save-save-interval": "30", "desmume_pointer_type": "touch",
                                 "desmume_frameskip": LITE() ? String(Math.max(2, Number(settings.frameskip) || 0)) : settings.frameskip };
   if (LITE()) Object.assign(window.EJS_defaultOptions, {
