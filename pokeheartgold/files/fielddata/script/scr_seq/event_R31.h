@@ -17,5 +17,8 @@
 #define obj_R31_monstarball   6
 #define obj_R31_monstarball_2 7
 #define obj_R31_bonguri       8
+// --- HeartGold Extended (build_extended.py) ---
+#define obj_ext_boss_armand 9
+// --- end HeartGold Extended ---
 
 #endif // SCR_SEQ_R31_H_

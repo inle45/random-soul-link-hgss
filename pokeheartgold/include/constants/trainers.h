@@ -740,8 +740,11 @@
 #define TRAINER_PARTNER_RIVAL_1             735
 #define TRAINER_PARTNER_RIVAL_2             736
 #define TRAINER_PARTNER_RIVAL_3             737
+// --- HeartGold Extended (build_extended.py) ---
+#define TRAINER_EXT_ACE_ARMAND              738
+// --- end HeartGold Extended ---
 
-#define LAST_TRAINER_INDEX 740
+#define LAST_TRAINER_INDEX 768
 
 // Pokemon gender and ability override flags
 #define TRPOKE_GENDER_OVERRIDE_OFF    0

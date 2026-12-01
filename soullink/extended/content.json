@@ -1,0 +1,74 @@
+{
+  "_doc": "HeartGold Extended : contenu ajouté au jeu. Appliqué au code par build_extended.py (voir CONTENT.md). Ne pas renuméroter les entrées : leur position fixe leurs drapeaux de sauvegarde.",
+  "modes": [
+    { "id": "soullink", "label": "Soul Link", "desc": "Le mode normal : morts liées, contenu étendu actif." },
+    { "id": "classique", "label": "Classique", "desc": "HeartGold randomisé sans le contenu étendu (ni boss ajoutés, ni légendaires scénarisés)." },
+    { "id": "challenge", "label": "Challenge", "desc": "Dresseurs +10 % de niveaux, captures d'origine, pas de soin à distance." },
+    { "id": "legendaire", "label": "Légendaire", "desc": "Les rencontres légendaires ignorent l'heure : elles arrivent dès que les autres conditions sont remplies." },
+    { "id": "chaos", "label": "Chaos", "desc": "Deux événements de run tirés au hasard en même temps." }
+  ],
+  "entries": [
+    {
+      "id": "boss_armand",
+      "kind": "boss",
+      "title": "Le vétéran de la Route 31",
+      "text": "Un dresseur aguerri s'est installé sur la Route 31. Il ne se montre qu'aux dresseurs qui ont déjà un badge.",
+      "map": "MAP_ROUTE_31",
+      "zone": "R31",
+      "object": { "x": 548, "z": 274, "sprite": "SPRITE_GSMAN3", "movement": 17, "facing": 2, "sight": 3 },
+      "trainer": {
+        "define": "TRAINER_EXT_ACE_ARMAND",
+        "class": "TRAINERCLASS_ACE_TRAINER_M_GS",
+        "name": "Armand",
+        "party": [
+          { "species": "SPECIES_GROWLITHE", "level": 15 },
+          { "species": "SPECIES_MAGNEMITE", "level": 15 },
+          { "species": "SPECIES_POLIWHIRL", "level": 16 },
+          { "species": "SPECIES_FLAAFFY", "level": 17 }
+        ],
+        "messages": {
+          "TRMSG_INTRO": "Un badge, hein ?\\nVoyons si tu le mérites.\\r",
+          "TRMSG_LAST_POKE": "Mon dernier Pokémon...\\nTu me forces à tout donner !\\r",
+          "TRMSG_LOSE": "Bien joué.\\nTu as l'étoffe d'un champion.\\r",
+          "TRMSG_AFTER": "Garde ce que je t'ai donné.\\nTu en auras besoin plus loin.\\r"
+        }
+      },
+      "when": { "minBadges": 1 },
+      "reward": { "item": "ITEM_RARE_CANDY", "count": 2 }
+    },
+    {
+      "id": "legend_herald",
+      "kind": "wild",
+      "title": "L'éclaireur des légendes (phase 1)",
+      "text": "La nuit tombe sur la Route 32. Un Pokémon puissant vous barre la route : il protège quelque chose.",
+      "map": "MAP_ROUTE_32",
+      "when": { "minBadges": 1, "night": true, "minCaught": 5 },
+      "battle": { "species": ["SPECIES_SKARMORY", "SPECIES_HERACROSS", "SPECIES_SNEASEL"], "levelFromCap": 0 }
+    },
+    {
+      "id": "legend_beast",
+      "kind": "wild",
+      "title": "Le gardien légendaire (phase 2)",
+      "text": "Sur la Route 36, l'air devient brûlant ou glacé : le légendaire que l'éclaireur protégeait se montre enfin.",
+      "map": "MAP_ROUTE_36",
+      "when": { "minBadges": 2, "night": true, "after": "legend_herald" },
+      "battle": { "species": ["SPECIES_ARTICUNO", "SPECIES_ZAPDOS", "SPECIES_MOLTRES"], "levelFromCap": 0 }
+    },
+    {
+      "id": "gift_spirits",
+      "kind": "gift",
+      "title": "Les âmes perdues",
+      "text": "Trois de vos Pokémon sont tombés. Une présence bienveillante laisse des Hyper Potions dans votre sac.",
+      "when": { "minDeaths": 3 },
+      "reward": { "item": "ITEM_HYPER_POTION", "count": 3 }
+    },
+    {
+      "id": "gift_collector",
+      "kind": "gift",
+      "title": "Le collectionneur",
+      "text": "Dix Pokémon capturés ! Un collectionneur vous envoie un Œuf Chance par la poste.",
+      "when": { "minCaught": 10 },
+      "reward": { "item": "ITEM_LUCKY_EGG", "count": 1 }
+    }
+  ]
+}

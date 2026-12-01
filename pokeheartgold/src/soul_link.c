@@ -35,6 +35,9 @@
 #include "script_pokemon_util.h"
 #include "field_warp_tasks.h"
 #include "overlay_01.h"
+#include "gf_rtc.h"
+#include "constants/trainers.h"
+#include "soul_link_ext_data.h"
 
 // Lives in .data (not .bss) so the magic is in RAM from boot and the Lua
 // script can find the block before the overworld is even loaded.
@@ -490,9 +493,15 @@ static BOOL PlayerHasPokeBalls(SaveData *saveData) {
     return FALSE;
 }
 
+static u8 sExtBattle; // a HeartGold Extended wild battle is starting: free catch, no area used
+
 void SoulLink_OnBattleStart(BattleSetup *setup) {
     gSoulLink.inBattle = TRUE;
     gSoulLink.catchBlocked = SOULLINK_CATCH_OK;
+    if (sExtBattle) {
+        sExtBattle = FALSE;
+        return;
+    }
 
     if (setup->battleType & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK | BATTLE_TYPE_SAFARI | BATTLE_TYPE_PAL_PARK
                              | BATTLE_TYPE_TUTORIAL | BATTLE_TYPE_BUG_CONTEST | BATTLE_TYPE_FRONTIER)) {
@@ -869,7 +878,7 @@ static void RunCommand(FieldSystem *fieldSystem, Party *party) {
 
 static void UpdateStats(SaveData *saveData) {
     u16 beaten = 0;
-    for (u32 i = 1; i < 740; i++) {
+    for (u32 i = 1; i < LAST_TRAINER_INDEX; i++) {
         if (TrainerFlagCheck(saveData, i)) {
             beaten++;
         }
@@ -897,6 +906,144 @@ static void UpdateStats(SaveData *saveData) {
 
     IGT *igt = Save_PlayerData_GetIGTAddr(saveData);
     gSoulLink.playSeconds = GetIGTHours(igt) * 3600 + GetIGTMinutes(igt) * 60 + GetIGTSeconds(igt);
+}
+
+// ---------------------------------------------------------------------------
+// HeartGold Extended: optional bosses, scripted wild battles, gifts
+// (soullink/extended/content.json). Each entry has a "done" save flag; a boss
+// also has a "hidden" flag driving its map object (set = not on the map).
+// ---------------------------------------------------------------------------
+
+static u16 sExtLastMap = 0xFFFF;
+
+static BOOL ExtFlag(SaveVarsFlags *flags, u16 flag) {
+    return Save_VarsFlags_CheckFlagInArray(flags, flag);
+}
+
+static void ExtSetFlag(SaveVarsFlags *flags, u16 flag, BOOL on) {
+    if (on) {
+        Save_VarsFlags_SetFlagInArray(flags, flag);
+    } else {
+        Save_VarsFlags_ClearFlagInArray(flags, flag);
+    }
+}
+
+static u8 CountDead(SaveData *saveData, Party *party) {
+    u8 dead = 0;
+    for (int i = 0; i < Party_GetCount(party); i++) {
+        if (BoxMonIsDead(Mon_GetBoxMon(Party_GetMonByIndex(party, i)))) {
+            dead++;
+        }
+    }
+    PCStorage *storage = SaveArray_PCStorage_Get(saveData);
+    for (int i = 0; i < MONS_PER_BOX; i++) {
+        BoxPokemon *boxMon = PCStorage_GetMonByIndexPair(storage, NUM_BOXES - 1, i);
+        if (GetBoxMonData(boxMon, MON_DATA_SPECIES, NULL) != SPECIES_NONE && BoxMonIsDead(boxMon)) {
+            dead++;
+        }
+    }
+    return dead;
+}
+
+static BOOL ExtConditions(const SoulLinkExtEntry *e, SaveData *saveData, Party *party) {
+    SaveVarsFlags *flags = Save_VarsFlags_Get(saveData);
+    if (gSoulLink.badges < e->minBadges || gSoulLink.badges > e->maxBadges) {
+        return FALSE;
+    }
+    if (e->after != 0 && !ExtFlag(flags, SOULLINK_EXT_FLAG_DONE + e->after - 1)) {
+        return FALSE;
+    }
+    if (e->night && !(gSoulLink.options & SOULLINK_OPT_EXT_ANYTIME)) {
+        TIMEOFDAY t = GF_RTC_GetTimeOfDay();
+        if (t != RTC_TIMEOFDAY_EVE && t != RTC_TIMEOFDAY_NITE && t != RTC_TIMEOFDAY_LATE) {
+            return FALSE;
+        }
+    }
+    if (e->minCaught != 0 && Pokedex_CountNationalDexOwned(Save_Pokedex_Get(saveData)) < e->minCaught) {
+        return FALSE;
+    }
+    if (e->minDeaths != 0 && CountDead(saveData, party) < e->minDeaths) {
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// Same choice for both players: depends on the run's starters only.
+static u16 ExtSpecies(const SoulLinkExtEntry *e) {
+    const SoulLinkRunConfig *config = SoulLink_GetRunConfig();
+    u32 n = e->species[2] ? 3 : e->species[1] ? 2 : 1;
+    u32 seed = config ? config->starters[0] * 7 + config->starters[1] * 3 + config->starters[2] : 0;
+    return e->species[seed % n];
+}
+
+static void ExtGive(SaveData *saveData, const SoulLinkExtEntry *e) {
+    if (e->item != ITEM_NONE && e->count != 0) {
+        Bag_AddItem(Save_Bag_Get(saveData), e->item, e->count, HEAP_ID_FIELD2);
+    }
+}
+
+static void SoulLink_ExtUpdate(FieldSystem *fieldSystem, Party *party, BOOL freeRoam) {
+    SaveData *saveData = fieldSystem->saveData;
+    SaveVarsFlags *flags = Save_VarsFlags_Get(saveData);
+    BOOL off = (gSoulLink.options & SOULLINK_OPT_EXT_OFF) != 0;
+    if (!gSoulLink.enabled) {
+        return; // options not received from the web page yet
+    }
+
+    // boss objects: shown only while their conditions hold (applied on the next map load)
+    if ((gSoulLink.frame & 63) == 32) {
+        for (int i = 0; i < SOULLINK_EXT_COUNT; i++) {
+            const SoulLinkExtEntry *e = &sSoulLinkExt[i];
+            if (e->kind == SOULLINK_EXT_BOSS) {
+                ExtSetFlag(flags, SOULLINK_EXT_FLAG_HIDE + i, off || !ExtConditions(e, saveData, party));
+            }
+        }
+    }
+    if (!freeRoam || off) {
+        return;
+    }
+
+    u16 map = fieldSystem->location->mapId;
+    BOOL entered = map != sExtLastMap;
+    sExtLastMap = map;
+    for (int i = 0; i < SOULLINK_EXT_COUNT; i++) {
+        const SoulLinkExtEntry *e = &sSoulLinkExt[i];
+        u16 done = SOULLINK_EXT_FLAG_DONE + i;
+        if (ExtFlag(flags, done)) {
+            continue;
+        }
+        switch (e->kind) {
+        case SOULLINK_EXT_BOSS:
+            if (TrainerFlagCheck(saveData, e->trainer)) {
+                ExtGive(saveData, e);
+                ExtSetFlag(flags, done, TRUE);
+                gSoulLink.extNotice = i + 1;
+                return;
+            }
+            break;
+        case SOULLINK_EXT_GIFT:
+            if ((gSoulLink.frame & 255) == 64 && ExtConditions(e, saveData, party)) {
+                ExtGive(saveData, e);
+                ExtSetFlag(flags, done, TRUE);
+                gSoulLink.extNotice = i + 1;
+                return;
+            }
+            break;
+        case SOULLINK_EXT_WILD:
+            if (entered && (e->map == 0 || e->map == map) && ExtConditions(e, saveData, party)) {
+                s32 level = (s32)SoulLink_GetLevelCap() + e->levelFromCap;
+                ExtSetFlag(flags, done, TRUE);
+                gSoulLink.extNotice = i + 1;
+                sGmSpecies = ExtSpecies(e);
+                sGmLevel = level < 2 ? 2 : level > 100 ? 100 : level;
+                sGmShiny = FALSE;
+                sExtBattle = TRUE;
+                FieldSystem_CreateTask(fieldSystem, Task_GmWildBattle, NULL);
+                return;
+            }
+            break;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -957,6 +1104,7 @@ void SoulLink_FieldUpdate(FieldSystem *fieldSystem) {
             RunCommand(fieldSystem, party);
         }
     }
+    SoulLink_ExtUpdate(fieldSystem, party, freeRoam && fieldSystem->taskman == NULL);
 
     UpdateSelfPosition(fieldSystem, freeRoam);
     UpdateGhost(fieldSystem, freeRoam);

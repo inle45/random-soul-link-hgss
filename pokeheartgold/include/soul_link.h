@@ -144,6 +144,8 @@ typedef struct SoulLinkMonDetail {
 #define SOULLINK_OPT_STARTER_CLAUSE 4 // can't pick a starter the partner already has
 #define SOULLINK_OPT_HARD_CATCH   8 // vanilla catch rates (no x1.5 boost)
 #define SOULLINK_OPT_LITE         16 // slow device mode: no partner ghost on the map, fewer updates
+#define SOULLINK_OPT_EXT_OFF      32 // HeartGold Extended: "Classique" mode, no extended content
+#define SOULLINK_OPT_EXT_ANYTIME  64 // HeartGold Extended: "Légendaire" mode, scripted encounters ignore the time
 
 #define SOULLINK_NOTICE_STARTER_TAKEN 1 // gSoulLink.notice: the partner already has this starter
 
@@ -203,10 +205,30 @@ typedef struct SoulLinkShared {
     u8 ghostCount;                                 // 0xED8 web -> game
     u8 ghostGender;                                // 0xED9 web -> game
     u8 ghostResult;                                // 0xEDA game -> web: 1 won, 2 lost
-    u8 unused4;                                    // 0xEDB
+    u8 extNotice;                                  // 0xEDB game -> web: extended content n-1 just happened, cleared by the web
 } SoulLinkShared; // size 0xEDC
 
 extern SoulLinkShared gSoulLink;
+
+// HeartGold Extended content (table generated from soullink/extended/content.json).
+#define SOULLINK_EXT_BOSS 1 // optional trainer on the map, shown when the conditions are met, reward once beaten
+#define SOULLINK_EXT_WILD 2 // scripted wild battle when entering the map
+#define SOULLINK_EXT_GIFT 3 // item given as soon as the conditions are met
+typedef struct SoulLinkExtEntry {
+    u8 kind;
+    u16 map;          // 0: any map
+    u8 minBadges;
+    u8 maxBadges;
+    u8 night;         // only at night (evening/night/late night)
+    u16 minCaught;    // Pokédex caught count
+    u8 minDeaths;     // dead Pokémon (party + Graveyard box)
+    u8 after;         // entry n-1 must be done first (multi-phase), 0: none
+    u16 species[3];   // wild battle: one of them, chosen per run (same for both players)
+    s8 levelFromCap;  // wild battle level = level cap + this
+    u16 item;         // reward
+    u8 count;
+    u16 trainer;      // boss trainer id
+} SoulLinkExtEntry;
 
 // Level cap based on the number of badges / game progress.
 u32 SoulLink_GetLevelCap(void);

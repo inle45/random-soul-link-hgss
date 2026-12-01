@@ -744,6 +744,34 @@
 	ScrDef scr_seq_0953_737
 	ScrDef scr_seq_0953_738
 	ScrDef scr_seq_0953_739
+	ScrDef scr_seq_0953_740
+	ScrDef scr_seq_0953_741
+	ScrDef scr_seq_0953_742
+	ScrDef scr_seq_0953_743
+	ScrDef scr_seq_0953_744
+	ScrDef scr_seq_0953_745
+	ScrDef scr_seq_0953_746
+	ScrDef scr_seq_0953_747
+	ScrDef scr_seq_0953_748
+	ScrDef scr_seq_0953_749
+	ScrDef scr_seq_0953_750
+	ScrDef scr_seq_0953_751
+	ScrDef scr_seq_0953_752
+	ScrDef scr_seq_0953_753
+	ScrDef scr_seq_0953_754
+	ScrDef scr_seq_0953_755
+	ScrDef scr_seq_0953_756
+	ScrDef scr_seq_0953_757
+	ScrDef scr_seq_0953_758
+	ScrDef scr_seq_0953_759
+	ScrDef scr_seq_0953_760
+	ScrDef scr_seq_0953_761
+	ScrDef scr_seq_0953_762
+	ScrDef scr_seq_0953_763
+	ScrDef scr_seq_0953_764
+	ScrDef scr_seq_0953_765
+	ScrDef scr_seq_0953_766
+	ScrDef scr_seq_0953_767
 	ScrDefEnd
 
 scr_seq_0953_000:
@@ -1485,6 +1513,34 @@ scr_seq_0953_735:
 scr_seq_0953_736:
 scr_seq_0953_737:
 scr_seq_0953_738:
+scr_seq_0953_739:
+scr_seq_0953_740:
+scr_seq_0953_741:
+scr_seq_0953_742:
+scr_seq_0953_743:
+scr_seq_0953_744:
+scr_seq_0953_745:
+scr_seq_0953_746:
+scr_seq_0953_747:
+scr_seq_0953_748:
+scr_seq_0953_749:
+scr_seq_0953_750:
+scr_seq_0953_751:
+scr_seq_0953_752:
+scr_seq_0953_753:
+scr_seq_0953_754:
+scr_seq_0953_755:
+scr_seq_0953_756:
+scr_seq_0953_757:
+scr_seq_0953_758:
+scr_seq_0953_759:
+scr_seq_0953_760:
+scr_seq_0953_761:
+scr_seq_0953_762:
+scr_seq_0953_763:
+scr_seq_0953_764:
+scr_seq_0953_765:
+scr_seq_0953_766:
 	PlaySE SEQ_SE_DP_SELECT
 	LockAll
 	FacePlayer
@@ -1705,7 +1761,7 @@ _0EBC:
 	RevealTrainer
 	EndMovement
 
-scr_seq_0953_739:
+scr_seq_0953_767:
 	WaitFollowingPokemonMovement
 	LockAll
 	ScrCmd_729 VAR_SPECIAL_RESULT

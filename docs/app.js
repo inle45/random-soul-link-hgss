@@ -520,7 +520,13 @@ class SoulLink {
     const fx = runEffects();
     w8(O.expPercent, fx.expPercent || settings.expPercent);
     w8(O.options, (settings.zoneRule ? 0 : OPT_NO_ZONE_RULE) | (fx.shiny ? OPT_ALWAYS_SHINY : 0)
-      | (fx.starterClause ? 4 : 0) | (fx.hardCatch ? 8 : 0) | (LITE() ? 16 : 0));
+      | (fx.starterClause ? 4 : 0) | (fx.hardCatch ? 8 : 0) | (LITE() ? 16 : 0)
+      | (fx.extOff ? 32 : 0) | (fx.extAnytime ? 64 : 0));
+    const ext = r8(0xedb);
+    if (ext) {
+      w8(0xedb, 0);
+      showExtended(ext - 1);
+    }
     w8(0x15e, fx.capDelta & 0xff);
     w8(0x15f, fx.trainerPct);
     if (r8(0x15b) === 1) {
@@ -1079,7 +1085,9 @@ class SoulLink {
       + renderTeam(this.partnerName, this.partnerParty, this.partnerDetails, this.partnerStats);
     $("panel-pairs").innerHTML = renderPairs([this.me, this.partnerName], [this.myParty, this.partnerParty], this.graves);
     const info = manifest && poolEntry(this.me);
-    $("panel-info").textContent = runLabel() + " · " + eventText(RUN.event)
+    const modeId = runRules().mode || "soullink";
+    const modeInfo = EXTENDED && EXTENDED.modes.find((m) => m.id === modeId);
+    $("panel-info").textContent = runLabel() + (modeInfo ? " · mode " + modeInfo.label : "") + " · " + eventText(RUN.event)
       + ` · soins à distance : ${this.healsLeft() === Infinity ? "illimités" : this.healsLeft() + " avant le prochain badge"}`
       + (runEffects().starterClause ? " · clause du starter" : "")
       + (this.myGhost() ? ` · 👻 fantôme de ${this.myGhost().from} : ${mapsecName(this.myGhost().mapsec)}`
@@ -1231,12 +1239,12 @@ function pickWeighted(list, weight) {
 }
 
 // Event of the next run, drawn with the weights chosen in the settings.
-function drawEvent() {
+function drawEvent(forceChaos) {
   const w = wheelSettings();
-  if (settings.wheelOn === false) return { ids: ["normal"] };
-  const first = pickWeighted(EVENTS, (e) => EVENT_WEIGHTS[w[e.id]] || 0);
+  if (settings.wheelOn === false && !forceChaos) return { ids: ["normal"] };
+  const first = forceChaos ? eventById("chaos") : pickWeighted(EVENTS, (e) => EVENT_WEIGHTS[w[e.id]] || 0);
   if (first.id !== "chaos") return { ids: [first.id] };
-  const pool = EVENTS.filter((e) => !["normal", "chaos"].includes(e.id) && (EVENT_WEIGHTS[w[e.id]] || 0) > 0);
+  const pool = EVENTS.filter((e) => !["normal", "chaos"].includes(e.id) && (forceChaos || (EVENT_WEIGHTS[w[e.id]] || 0) > 0));
   const a = pickWeighted(pool, () => 1);
   const b = pickWeighted(pool.filter((e) => e !== a), () => 1) || a;
   return { ids: ["chaos", a.id, b.id].filter((x, i, arr) => arr.indexOf(x) === i) };
@@ -1260,6 +1268,9 @@ function runEffects() {
     heals: runHas("noheal") ? 0 : rules.healsPerBadge,
     trades: runHas("notrade") ? 0 : runHas("freetrade") ? 999 : TRADE.max,
     starterClause: rules.starterClause !== false,
+    // HeartGold Extended: game mode chosen before the run
+    extOff: rules.mode === "classique",
+    extAnytime: rules.mode === "legendaire",
   };
 }
 
@@ -1267,6 +1278,20 @@ function eventText(ev) {
   const ids = (ev && ev.ids) || ["normal"];
   const shown = ids.filter((i) => i !== "chaos" || ids.length === 1);
   return (ids.includes("chaos") ? "🌀 Chaos : " : "") + shown.map((i) => eventById(i).icon + " " + eventById(i).label).join(" + ");
+}
+
+// ---- HeartGold Extended ---------------------------------------------------
+
+let EXTENDED = null;
+fetch("data/extended.json").then((r) => r.json()).then((d) => { EXTENDED = d; }).catch(() => {});
+
+// The game reports that an extended content entry just happened (boss beaten,
+// scripted encounter, gift): show its story text.
+function showExtended(i) {
+  const e = EXTENDED && EXTENDED.entries[i];
+  if (!e) return;
+  overlay(`<div class="ext-card"><small>HeartGold Extended</small><h3>${esc(e.title)}</h3><p>${esc(e.text)}</p></div>`, "ext", 9000);
+  vibrate([60, 40, 60]);
 }
 
 // ---- overlays -------------------------------------------------------------
@@ -1726,8 +1751,12 @@ let soul = null;
 function nextRun() {
   const used = Math.max(RUN.id, ...Object.values(RUN.roms || {}));
   const same = settings.sameWild === true;
-  const event = drawEvent();
-  event.rules = { starterClause: settings.starterClause !== false, healsPerBadge: settings.healsPerBadge ?? 3 };
+  const mode = settings.mode || "soullink";
+  const event = drawEvent(mode === "chaos");
+  if (mode === "challenge") {
+    event.ids = [...new Set([...event.ids.filter((i) => i !== "normal"), "tough", "hardcatch", "noheal"])];
+  }
+  event.rules = { starterClause: settings.starterClause !== false, healsPerBadge: settings.healsPerBadge ?? 3, mode };
   // each player's last team haunts the other one
   const ghosts = {};
   manifest.players.forEach((p) => {
@@ -2130,6 +2159,8 @@ if (document.body.dataset.page === "spectate") {
   $("set-starter").onchange = () => { settings.starterClause = $("set-starter").checked; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-heals").value = String(settings.healsPerBadge ?? 3);
   $("set-heals").onchange = () => { settings.healsPerBadge = Number($("set-heals").value); saveSettings(); toast("Appliqué à la prochaine run"); };
+  $("set-mode").value = settings.mode || "soullink";
+  $("set-mode").onchange = () => { settings.mode = $("set-mode").value; saveSettings(); toast("Appliqué à la prochaine run"); };
   $("set-wheel").checked = settings.wheelOn !== false;
   $("set-wheel").onchange = () => { settings.wheelOn = $("set-wheel").checked; saveSettings(); };
   const ws = wheelSettings();

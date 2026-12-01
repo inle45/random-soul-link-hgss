@@ -39,7 +39,7 @@ scr_seq_D52R0103_001:
 	WaitFollowingPokemonMovement
 	ToggleFollowingPokemonMovement 1
 	FollowingPokemonMovement 48
-	PlayCry SPECIES_RAYQUAZA, 0
+	PlayCry SPECIES_TOGEKISS, 0
 	WaitCry
 	ToggleFollowingPokemonMovement 0
 	WaitFollowingPokemonMovement
@@ -51,7 +51,7 @@ scr_seq_D52R0103_001:
 	FollowingPokemonMovement 48
 	Release obj_D52R0103_tsure_poke_static_rayquaza
 	ScrCmd_523 obj_D52R0103_tsure_poke_static_rayquaza, 8, 90, 3, 0
-	PlayCry SPECIES_RAYQUAZA, 0
+	PlayCry SPECIES_TOGEKISS, 0
 	NPCMsg msg_0150_D52R0103_00000
 	WaitCry
 	Lock obj_D52R0103_tsure_poke_static_rayquaza
@@ -72,12 +72,12 @@ scr_seq_D52R0103_000:
 	FacePlayer
 	Release obj_D52R0103_tsure_poke_static_rayquaza
 	ScrCmd_523 obj_D52R0103_tsure_poke_static_rayquaza, 8, 90, 3, 0
-	PlayCry SPECIES_RAYQUAZA, 0
+	PlayCry SPECIES_TOGEKISS, 0
 	NPCMsg msg_0150_D52R0103_00000
 	WaitCry
 	CloseMsg
 	SetFlag FLAG_ENGAGING_STATIC_POKEMON
-	WildBattle SPECIES_RAYQUAZA, 50, 0
+	WildBattle SPECIES_TOGEKISS, 50, 0
 	ClearFlag FLAG_ENGAGING_STATIC_POKEMON
 	CheckBattleWon VAR_SPECIAL_RESULT
 	Compare VAR_SPECIAL_RESULT, 0

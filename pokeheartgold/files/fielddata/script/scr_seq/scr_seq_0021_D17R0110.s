@@ -54,7 +54,7 @@ scr_seq_D17R0110_000:
 	PlaySE SEQ_SE_DP_SELECT
 	LockAll
 	FacePlayer
-	SetVar VAR_TEMP_x400A, 250
+	SetVar VAR_TEMP_x400A, 144
 	PlayCry VAR_TEMP_x400A, 0
 	NPCMsg msg_0058_D17R0110_00004
 	WaitCry

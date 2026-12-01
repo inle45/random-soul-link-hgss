@@ -64,6 +64,13 @@
   .fx { position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; align-items:center; justify-content:center;
     gap:8px; padding:24px; text-align:center; font-size:17px; animation:fxin .25s ease-out; }
   .fx-dark { background:rgba(8,8,12,.93); }
+  .fx.ext { background:rgba(10,8,20,.72); backdrop-filter:blur(6px); }
+  .ext-card { max-width:340px; margin:0 16px; padding:20px 22px; border-radius:18px; text-align:left;
+    background:linear-gradient(160deg, rgba(60,40,110,.95), rgba(20,16,40,.95)); border:1px solid rgba(200,170,255,.35);
+    box-shadow:0 12px 40px rgba(0,0,0,.5); color:#f3eefe; }
+  .ext-card small { letter-spacing:.12em; text-transform:uppercase; opacity:.7; font-size:11px; }
+  .ext-card h3 { margin:6px 0 8px; font-size:20px; }
+  .ext-card p { margin:0; line-height:1.45; font-size:15px; }
   .fx-red { background:radial-gradient(circle, rgba(140,0,0,.95), rgba(20,0,0,.97)); }
   .fx-wheel { background:rgba(12,14,20,.96); }
   .fx-big { font-size:84px; line-height:1; }
@@ -329,6 +336,10 @@
   <label class="opt">Règle « 1 capture par zone » <input type="checkbox" id="set-zone"></label>
   <label class="opt">Alarme quand un Pokémon de l’autre est dans le rouge <input type="checkbox" id="set-sound"></label>
   <h2>Règles de la prochaine run</h2>
+  <label class="opt">Mode de jeu <select id="set-mode">
+    <option value="soullink">Soul Link (contenu étendu)</option><option value="classique">Classique (sans contenu étendu)</option>
+    <option value="challenge">Challenge (plus dur)</option><option value="legendaire">Légendaire (rencontres à toute heure)</option>
+    <option value="chaos">Chaos (deux événements)</option></select></label>
   <label class="opt">Clause du starter (pas le même que l’autre) <input type="checkbox" id="set-starter"></label>
   <label class="opt">Soins à distance par badge <select id="set-heals">
     <option value="0">Aucun</option><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="-1">Illimités</option></select></label>

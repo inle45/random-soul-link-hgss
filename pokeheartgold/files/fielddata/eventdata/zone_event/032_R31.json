@@ -171,6 +171,23 @@
             "x": 538,
             "z": 271,
             "y": 0
+        },
+        {
+            "id": "obj_ext_boss_armand",
+            "spriteId": "SPRITE_GSMAN3",
+            "movement": 17,
+            "type": 1,
+            "eventFlag": "FLAG_EXT_HIDE_BOSS_ARMAND",
+            "scriptId": "std_trainer(TRAINER_EXT_ACE_ARMAND)",
+            "facingDirection": 2,
+            "param0": 3,
+            "param1": 0,
+            "param2": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "x": 548,
+            "z": 274,
+            "y": 0
         }
     ],
     "warps": [

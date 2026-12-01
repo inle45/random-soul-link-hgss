@@ -2219,6 +2219,9 @@
 #define FLAG_UNK_B5D                                0xB5D
 #define FLAG_UNK_B5E                                0xB5E
 #define FLAG_UNK_B5F                                0xB5F
+// --- HeartGold Extended (build_extended.py) ---
+#define FLAG_EXT_HIDE_BOSS_ARMAND                     0xA80
+// --- end HeartGold Extended ---
 
 #define NUM_FLAGS 2912
 
