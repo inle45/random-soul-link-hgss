@@ -78,6 +78,49 @@
 </style>
 </head>
 <body>
+<style>
+  /* Glassmorphism */
+  :root { --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.14); --blur:blur(18px) saturate(160%); }
+  html { background:#0b0d17; } body { background:transparent; }
+  body::before { content:""; position:fixed; inset:-20%; z-index:-1; pointer-events:none;
+    background:radial-gradient(40% 35% at 20% 20%, rgba(124,92,255,.45), transparent 70%),
+               radial-gradient(35% 30% at 85% 25%, rgba(0,200,255,.30), transparent 70%),
+               radial-gradient(45% 40% at 60% 90%, rgba(255,90,160,.30), transparent 70%); }
+  .screen { background:transparent; }
+  .screen > * { position:relative; }
+  h1 { font-weight:800; letter-spacing:.3px; background:linear-gradient(90deg,#fff,#c9b8ff 60%,#8fe3ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  button { background:linear-gradient(135deg, rgba(255,214,102,.95), rgba(255,170,70,.95)); color:#1b1408;
+    box-shadow:0 6px 20px rgba(255,180,60,.25), inset 0 1px 0 rgba(255,255,255,.5); transition:transform .1s, filter .15s; }
+  button:active { transform:scale(.97); }
+  button.ghost { background:var(--glass); color:var(--fg); border:1px solid var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
+  #pin-input { background:var(--glass2) !important; color:#fff; border:1px solid var(--line) !important; backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
+  #progress { background:var(--glass); border:1px solid var(--line); height:10px; border-radius:6px; }
+  #progress > div { background:linear-gradient(90deg,#ffd666,#ff8fd0); }
+  #bar { background:rgba(15,17,30,.55); border-bottom:1px solid var(--line); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
+  #bar .dot { box-shadow:0 0 8px currentColor; }
+  .toast { background:rgba(30,32,52,.55); border:1px solid var(--line); border-left:4px solid var(--acc); border-radius:12px;
+    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); box-shadow:0 8px 24px rgba(0,0,0,.3); }
+  #panel { background:rgba(11,13,23,.72); backdrop-filter:blur(24px) saturate(160%); -webkit-backdrop-filter:blur(24px) saturate(160%); }
+  #panel h2 { color:#d9d0ff; }
+  #panel table:empty, #end table:empty { display:none; }
+  #panel table { background:var(--glass); border:1px solid var(--line); border-radius:14px; overflow:hidden; border-collapse:separate; border-spacing:0; }
+  #panel td, #panel th, #end td, #end th, .ach, label.opt { border-bottom:1px solid rgba(255,255,255,.07); }
+  .mon, .bet, .wheel { background:var(--glass); border:1px solid var(--line); border-radius:14px;
+    box-shadow:0 8px 24px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.08); }
+  .hp { background:rgba(255,255,255,.1); }
+  #catch-banner { background:rgba(224,91,91,.6); border:1px solid rgba(255,255,255,.25); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
+  #end { background:rgba(8,9,16,.7); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); }
+  #end table { background:var(--glass); border:1px solid var(--line); border-radius:14px; border-collapse:separate; border-spacing:0; overflow:hidden; }
+  .fx-dark, .fx-wheel { background:rgba(8,9,16,.6); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
+  select { background:var(--glass2); color:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 6px; }
+  select option { background:#1b1d2c; }
+  #debug { background:rgba(20,22,36,.55) !important; border:1px solid var(--line); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); }
+  /* slow devices: no blur (costly), plain translucent backgrounds */
+  body.lite *, body.lite::before { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+  body.lite::before { display:none; }
+  body.lite #panel, body.lite #end { background:rgba(11,13,23,.97); }
+</style>
 <style>body.lite *, body.lite *::before { animation:none !important; transition:none !important; } body.lite .sprite { display:none; }</style>
 
 <div id="s-who" class="screen hidden">
