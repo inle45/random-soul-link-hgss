@@ -1,5 +1,5 @@
 {
- "version": "1796127921",
+ "version": "1796204174",
  "vanillaSha1": "4fcded0e2713dc03929845de631d0932ea2b5a37",
  "romSize": 134217728,
  "players": [
@@ -12,28 +12,6 @@
   "runBinId": 512
  },
  "pool": [
-  {
-   "id": 112,
-   "pack": "pool/run112-inle.slpk",
-   "packs": {
-    "Inle": "pool/run112-inle.slpk",
-    "Louis": "pool/run112-louis.slpk"
-   },
-   "seed": "soullink-r-112",
-   "label": "",
-   "starters": {
-    "Inle": [
-     "Crobat",
-     "Dragonair",
-     "Teddiursa"
-    ],
-    "Louis": [
-     "Buizel",
-     "Togekiss",
-     "Koffing"
-    ]
-   }
-  },
   {
    "id": 113,
    "pack": "pool/run113-inle.slpk",
@@ -53,6 +31,28 @@
      "Claydol",
      "Drowzee",
      "Lopunny"
+    ]
+   }
+  },
+  {
+   "id": 114,
+   "pack": "pool/run114-inle.slpk",
+   "packs": {
+    "Inle": "pool/run114-inle.slpk",
+    "Louis": "pool/run114-louis.slpk"
+   },
+   "seed": "soullink-r-114",
+   "label": "",
+   "starters": {
+    "Inle": [
+     "Golbat",
+     "Lucario",
+     "Mismagius"
+    ],
+    "Louis": [
+     "Slakoth",
+     "Feraligatr",
+     "Caterpie"
     ]
    }
   }
